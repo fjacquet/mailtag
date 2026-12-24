@@ -15,6 +15,7 @@ file = "logs/mailtag.log"
 host = "imap.example.com"
 user = "${IMAP_USER}"
 password = "${IMAP_PASSWORD}"
+# auth_server = "mx.example.com"
 
 [gmail]
 credentials_file = "secrets/credentials.json"
@@ -64,6 +65,12 @@ max_batch_size = 50
 | `sender_min_mails` | mails needed before a folder/Gemma agreement becomes a sender rule; also the review page's minimum |
 | `own_addresses` | your own addresses: never a rule, never learned from, skipped by `scan` |
 
+### `[imap]`
+
+| Key | Meaning |
+|-----|---------|
+| `auth_server` | name at the start of the `Authentication-Results` header your server adds to received mail. Junk mail that a rule covers is rescued only if this server reports `dmarc=pass`; unset: junk mail is never rescued. Gmail uses `mx.google.com` by default |
+
 ### `[mlx]`
 
 | Key | Meaning |
@@ -91,7 +98,7 @@ Secrets only:
 ```bash
 IMAP_USER=your-email@example.com
 IMAP_PASSWORD=your-app-password
-# Only for `serve`
+# Only for `serve` (required beyond 127.0.0.1)
 WEBHOOK_API_KEY=your-key
 ```
 
@@ -109,7 +116,7 @@ is the provider `run --provider gmail` uses:
    `secrets/token.json`
 
 While the OAuth app is in "Testing" (the default until you publish it), the token expires after **7 days**
-and the browser flow runs again. Never commit anything in `secrets/`.
+and the browser flow runs again (only from a terminal; the API and scheduled runs fail with a message). Never commit anything in `secrets/`.
 
 Gmail labels act as folders: moving a mail out of `INBOX` removes the `INBOX` label (Gmail's own "archive"),
 and the mail stays in "All Mail". `Promotions` reuses Gmail's own Promotions tab (`CATEGORY_PROMOTIONS`)

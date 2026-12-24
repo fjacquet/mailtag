@@ -3,6 +3,8 @@ from __future__ import annotations
 import email
 from typing import Any
 
+from mailtag.imap_service import HEADER_FETCH
+
 
 class MockImapClient:
     """A mock IMAP client that simulates `imapclient.IMAPClient`."""
@@ -15,7 +17,7 @@ class MockImapClient:
         self.mailboxes: dict[str, dict[int, dict[bytes, Any]]] = {
             "INBOX": {
                 1: {
-                    b"BODY[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID LIST-UNSUBSCRIBE LIST-ID PRECEDENCE)]": (
+                    HEADER_FETCH.replace(b".PEEK", b""): (
                         b"From: Test <test@example.com>\r\nSubject: Test\r\n"
                     ),
                     b"BODY[]": email.message_from_string(

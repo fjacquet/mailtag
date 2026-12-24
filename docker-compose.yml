@@ -7,10 +7,11 @@ services:
     volumes:
       - ./db:/app/db
       - ./data:/app/data
+      - ./secrets:/app/secrets  # Gmail OAuth client and token
       - ./config.toml:/app/config.toml:ro
     env_file: .env
     environment:
-      - WEBHOOK_API_KEY=${WEBHOOK_API_KEY}
+      - WEBHOOK_API_KEY=${WEBHOOK_API_KEY:?set it in .env}
       - MLX_ENABLED=false
     restart: unless-stopped
     healthcheck:

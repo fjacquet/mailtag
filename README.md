@@ -110,4 +110,4 @@ uv run python scripts/taxonomy_setup.py refile-review --provider imap|gmail [--a
 
 ## Docker
 
-The Docker image runs the webhook API with rules only (no MLX): validated and learned senders and domain rules classify; everything else goes to `5-A revoir`. Do not run `serve` in Docker (with `db/` mounted) while a `run` works on the Mac: `flock` does not cross the Docker Desktop VM boundary.
+Set `WEBHOOK_API_KEY` in `.env`: the container refuses to start without it. The Docker image runs the webhook API with rules only (no MLX): validated and learned senders and domain rules classify; everything else goes to `5-A revoir`. Do not run `serve` in Docker (with `db/` mounted) while a `run` works on the Mac: `flock` does not cross the Docker Desktop VM boundary.

@@ -25,23 +25,32 @@ class TestGmailAuth:
         mock_creds.assert_called_once_with("token.json", ["https://www.googleapis.com/auth/gmail.modify"])
         mock_build.assert_called_once()
 
-    def test_get_gmail_service_no_token(self, mocker: MockerFixture):
+    def test_get_gmail_service_no_token(self, mocker: MockerFixture, tmp_path):
         """Tests the OAuth flow when no token exists."""
-        mocker.patch("mailtag.gmail_auth.os.path.exists", side_effect=[False, True])
-        mock_flow = mocker.patch("mailtag.gmail_auth.InstalledAppFlow.from_client_secrets_file")
+        credentials, token = tmp_path / "creds.json", tmp_path / "token.json"
+        credentials.write_text("{}")
+        flow = mocker.patch("mailtag.gmail_auth.InstalledAppFlow.from_client_secrets_file")
+        flow.return_value.run_local_server.return_value.to_json.return_value = '{"token": "t"}'
         mock_build = mocker.patch("mailtag.gmail_auth.build")
-        mock_open = mocker.patch("builtins.open", mocker.mock_open())
 
-        mock_flow_instance = mock_flow.return_value
-        mock_creds = mock_flow_instance.run_local_server.return_value
+        get_gmail_service(str(credentials), str(token), interactive=True)
 
-        get_gmail_service("creds.json", "token.json")
-
-        mock_flow.assert_called_once_with("creds.json", ["https://www.googleapis.com/auth/gmail.modify"])
-        mock_flow_instance.run_local_server.assert_called_once_with(port=0)
-        mock_open.assert_called_once_with("token.json", "w")
-        mock_creds.to_json.assert_called_once()
+        flow.assert_called_once_with(str(credentials), ["https://www.googleapis.com/auth/gmail.modify"])
+        flow.return_value.run_local_server.assert_called_once_with(port=0)
+        assert token.read_text() == '{"token": "t"}'
+        assert token.stat().st_mode & 0o777 == 0o600
         mock_build.assert_called_once()
+
+    def test_no_browser_without_a_person(self, mocker: MockerFixture, tmp_path):
+        """A server or a scheduled run must fail, not wait forever for a login."""
+        credentials = tmp_path / "creds.json"
+        credentials.write_text("{}")
+        flow = mocker.patch("mailtag.gmail_auth.InstalledAppFlow.from_client_secrets_file")
+
+        with pytest.raises(ConnectionError, match="--provider gmail"):
+            get_gmail_service(str(credentials), str(tmp_path / "token.json"))
+
+        flow.assert_not_called()
 
     def test_get_gmail_service_no_credentials(self, mocker: MockerFixture):
         """Tests that None is returned when the credentials file is missing."""
@@ -49,25 +58,21 @@ class TestGmailAuth:
         service = get_gmail_service("creds.json", "token.json")
         assert service is None
 
-    def test_get_gmail_service_refresh_token(self, mocker: MockerFixture):
-        """Tests that an expired token is refreshed."""
-        mocker.patch("mailtag.gmail_auth.os.path.exists", return_value=True)
-        mock_creds_from_file = mocker.patch("mailtag.gmail_auth.Credentials.from_authorized_user_file")
-        mock_creds_instance = mock_creds_from_file.return_value
-        mock_creds_instance.valid = False
-        mock_creds_instance.expired = True
-        mock_creds_instance.refresh_token = True
-
+    def test_get_gmail_service_refresh_token(self, mocker: MockerFixture, tmp_path):
+        """An expired token is refreshed, and its file becomes private."""
+        token = tmp_path / "token.json"
+        token.write_text("old")
+        token.chmod(0o644)
+        from_file = mocker.patch("mailtag.gmail_auth.Credentials.from_authorized_user_file")
+        creds = from_file.return_value
+        creds.valid, creds.expired, creds.refresh_token = False, True, True
+        creds.to_json.return_value = "new"
         mock_build = mocker.patch("mailtag.gmail_auth.build")
         mocker.patch("mailtag.gmail_auth.Request")
-        mock_open = mocker.patch("builtins.open", mocker.mock_open())
 
-        get_gmail_service("creds.json", "token.json")
+        get_gmail_service("creds.json", str(token))
 
-        mock_creds_from_file.assert_called_once_with(
-            "token.json", ["https://www.googleapis.com/auth/gmail.modify"]
-        )
-        mock_creds_instance.refresh.assert_called_once()
-        mock_open.assert_called_once_with("token.json", "w")
-        mock_creds_instance.to_json.assert_called_once()
+        creds.refresh.assert_called_once()
+        assert token.read_text() == "new"
+        assert token.stat().st_mode & 0o777 == 0o600
         mock_build.assert_called_once()

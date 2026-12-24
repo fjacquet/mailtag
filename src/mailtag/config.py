@@ -23,6 +23,8 @@ class ImapConfig:
     # Per-account overrides (the Gmail account sets them; None = the global setting)
     pending_archive_file: str | None = None
     junk_folder_name: str | None = None
+    # Name our mail server signs Authentication-Results with; None = never take mail out of junk
+    auth_server: str | None = None
 
 
 @dataclass
@@ -32,6 +34,7 @@ class GmailConfig:
     # Gmail through the API (docs/superpowers/specs/2026-09-28-gmail-api-taxonomy-design.md)
     pending_archive_file: str | None = "db/pending_archive_gmail.json"
     junk_folder_name: str | None = "SPAM"
+    auth_server: str | None = "mx.google.com"
 
 
 @dataclass
@@ -53,46 +56,14 @@ class MLXConfig:
 
 @dataclass
 class ClassifierConfig:
-    """Pass 3 model: "mlx" (nomic + Gemma), "laya" (docs/superpowers/specs/2026-10-01-laya-*)
-    or "logreg" (docs/superpowers/specs/2026-10-01-logreg-pass3-design.md)."""
+    """Pass 3 model: "mlx" (nomic + Gemma) or "logreg"
+    (docs/superpowers/specs/2026-10-01-logreg-pass3-design.md)."""
 
     mode: str = "mlx"
 
     def __post_init__(self):
-        if self.mode not in ("mlx", "laya", "logreg"):
-            raise ValueError(f"[classifier] mode must be 'mlx', 'laya' or 'logreg', got {self.mode!r}")
-
-
-@dataclass
-class LayaThresholds:
-    """Per-checkpoint thresholds on Laya's answer_confidence (1.01 = never)."""
-
-    classify_threshold: float = 1.01
-    learn_threshold: float = 1.01
-
-
-@dataclass
-class LayaConfig:
-    """Laya classifier (mode = "laya"); thresholds come from `scripts/eval_embeddings.py laya`."""
-
-    routing: str = "router"  # "router" (language → english/multilingual) | "multilingual"
-    device: str = "auto"  # auto | mps | cpu
-    batch_size: int = 16
-    head_max_len: int = 512
-    max_len: int = 1024
-    rotations: bool = False
-    body_chars: int = 1500
-    calibration: str = "data/laya_neutral_calibration.json"  # "" = the checkpoints' shipped temperatures
-    english: LayaThresholds = field(default_factory=LayaThresholds)
-    multilingual: LayaThresholds = field(default_factory=LayaThresholds)
-
-    def __post_init__(self):
-        if self.routing not in ("router", "multilingual"):
-            raise ValueError(f"[laya] routing must be 'router' or 'multilingual', got {self.routing!r}")
-
-    def thresholds(self, checkpoint: str) -> LayaThresholds:
-        """Thresholds of `checkpoint`; anything but "english" is the multilingual checkpoint."""
-        return self.english if checkpoint == "english" else self.multilingual
+        if self.mode not in ("mlx", "logreg"):
+            raise ValueError(f"[classifier] mode must be 'mlx' or 'logreg', got {self.mode!r}")
 
 
 @dataclass
@@ -146,7 +117,6 @@ class AppConfig:
     webhook: WebhookConfig = None  # type: ignore[assignment]
     taxonomy: TaxonomyConfig = None  # type: ignore[assignment]
     classifier: ClassifierConfig = None  # type: ignore[assignment]
-    laya: LayaConfig = None  # type: ignore[assignment]
     logreg: LogRegConfig = None  # type: ignore[assignment]
 
     def __post_init__(self):
@@ -156,8 +126,6 @@ class AppConfig:
             self.taxonomy = TaxonomyConfig()
         if self.classifier is None:
             self.classifier = ClassifierConfig()
-        if self.laya is None:
-            self.laya = LayaConfig()
         if self.logreg is None:
             self.logreg = LogRegConfig()
 
@@ -165,16 +133,6 @@ class AppConfig:
 def _dataclass_from_dict(cls, data: dict):
     """Create a dataclass from a dict, ignoring unknown keys and using dataclass defaults for missing ones."""
     return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
-
-
-def _laya_config(data: dict) -> LayaConfig:
-    """`[laya]`, with its per-checkpoint threshold tables turned into LayaThresholds."""
-    thresholds = {
-        name: _dataclass_from_dict(LayaThresholds, data[name])
-        for name in ("english", "multilingual")
-        if name in data
-    }
-    return _dataclass_from_dict(LayaConfig, {**data, **thresholds})
 
 
 def load_config(path: Path) -> AppConfig:
@@ -206,14 +164,18 @@ def load_config(path: Path) -> AppConfig:
 
         return AppConfig(
             logging=LoggingConfig(level=data["logging"]["level"], file=data["logging"]["file"]),
-            imap=ImapConfig(host=data["imap"]["host"], user=imap_user, password=imap_password),
+            imap=ImapConfig(
+                host=data["imap"]["host"],
+                user=imap_user,
+                password=imap_password,
+                auth_server=data["imap"].get("auth_server"),
+            ),
             gmail=_dataclass_from_dict(GmailConfig, data["gmail"]),
             fast_parse=_dataclass_from_dict(FastParseConfig, data.get("fast_parse", {})),
             mlx=mlx_config,
             webhook=webhook_config,
             taxonomy=_dataclass_from_dict(TaxonomyConfig, data.get("taxonomy", {})),
             classifier=_dataclass_from_dict(ClassifierConfig, data.get("classifier", {})),
-            laya=_laya_config(data.get("laya", {})),
             logreg=_dataclass_from_dict(LogRegConfig, data.get("logreg", {})),
         )
     except (FileNotFoundError, KeyError, TypeError, tomllib.TOMLDecodeError, ValueError) as e:

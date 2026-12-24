@@ -128,9 +128,10 @@ def test_pass1_routes_known_sender_in_taxonomy_mode(mocker, pending):
     rules = mocker.MagicMock()
     rules.category_for.side_effect = lambda s: "Voyages & Loisirs" if s == "a@sixt.ch" else None
 
-    uids = tasks._run_fast_parse_on_folder(provider, "INBOX", False, pending, rules)
+    uids, ok = tasks._run_fast_parse_on_folder(provider, "INBOX", False, pending, rules)
 
-    assert uids == ["2"]
+    assert list(uids) == ["2"]
+    assert ok
     provider.batch_move_emails.assert_called_once_with(["1"], "4-Pour info")
     assert pending.get("<1>")["category"] == "Voyages & Loisirs"
 

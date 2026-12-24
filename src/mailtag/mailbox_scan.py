@@ -8,7 +8,6 @@ from loguru import logger
 from .taxonomy import to_category
 from .taxonomy_store import normalize_address
 from .utils.domain_utils import extract_domain
-from .utils.email_parsing import parse_sender
 
 _FETCH = b"BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)]"
 _SAMPLES = 5
@@ -42,7 +41,7 @@ def scan_mailbox(
                     if key is None:
                         continue
                     msg = email.message_from_bytes(data[key])
-                    name, address = parse_sender(provider._parse_header_value(msg.get("From")))
+                    name, address = provider._parse_sender(msg.get("From"))
                     address = normalize_address(address)
                     if not address or address in ignored:
                         continue

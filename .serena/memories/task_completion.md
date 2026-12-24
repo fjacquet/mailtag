@@ -41,11 +41,6 @@ uv run yamllint .
 
 ## When Modifying Classification Logic
 - Test with `--validate` flag first (read-only mode)
-- Check metrics after changes:
-  ```python
-  classifier.log_metrics_summary("INFO")
-  classifier.export_metrics(Path("data/metrics"))
-  ```
 
 ## Final Steps
 1. Ensure all tests pass

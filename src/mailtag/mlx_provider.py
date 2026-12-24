@@ -7,6 +7,8 @@ This module provides two main classes:
 
 from __future__ import annotations
 
+import functools
+import threading
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -14,6 +16,18 @@ from loguru import logger
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
+
+# The webhook API calls the models from several threads; they are not thread-safe
+_MODEL_LOCK = threading.RLock()
+
+
+def _one_at_a_time(method):
+    @functools.wraps(method)
+    def locked(*args, **kwargs):
+        with _MODEL_LOCK:
+            return method(*args, **kwargs)
+
+    return locked
 
 
 class MLXEmbedder:
@@ -40,10 +54,11 @@ class MLXEmbedder:
             logger.info(f"Loading embedding model: {self.model_name}")
             from sentence_transformers import SentenceTransformer
 
-            self._model = SentenceTransformer(self.model_name, trust_remote_code=True)
+            self._model = SentenceTransformer(self.model_name)
             logger.info("Embedding model loaded successfully")
         return self._model
 
+    @_one_at_a_time
     def encode(self, texts: list[str] | str, prefix: str = "search_document: ") -> np.ndarray:
         """Generate embeddings for the given texts.
 
@@ -118,6 +133,7 @@ class MLXLLM:
         self._load_model()
         return self._tokenizer
 
+    @_one_at_a_time
     def classify_batch(
         self, static_prompt: str, email_parts: list[str], batch_size: int = 8, max_tokens: int = 4
     ) -> list[str]:

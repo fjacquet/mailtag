@@ -27,7 +27,7 @@ Every classification failure has a safe fallback:
 - Anything unsure or failing (model error, missing MLX) routes to `5-A revoir`, never to a guessed category
 - `--validate` moves nothing and writes nothing
 - Rules and pending archives are backed up at the start of each `run`
-- Network failures use configurable retry with exponential backoff
+- Connecting is retried with exponential backoff; a move that fails is logged, left to the next `run`, and makes this one exit with code 1
 
 ## Shared State
 

@@ -44,15 +44,18 @@ def normalize_address(address: str) -> str:
     return (address or "").strip().lower()
 
 
-def _load(path: Path) -> dict:
+def load_json_dict(path: Path) -> dict:
+    """The JSON object in `path`, {} if there is no file. A damaged file is an error: read as empty,
+    it would be overwritten by the next save."""
     if not path.exists() or path.stat().st_size == 0:
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        logger.error(f"Could not parse {path}, starting empty")
-        return {}
-    return data if isinstance(data, dict) else {}
+    except ValueError as e:
+        raise ValueError(f"Cannot read {path}: {e}. Fix it or restore it from db/backups/") from e
+    if not isinstance(data, dict):
+        raise ValueError(f"Cannot read {path}: not a JSON object. Fix it or restore it from db/backups/")
+    return data
 
 
 class TaxonomyStore:
@@ -115,9 +118,11 @@ class TaxonomyStore:
                 fcntl.flock(lock_file, fcntl.LOCK_UN)
 
     def _reload(self) -> None:
-        for name in _FILES:
-            self._stamps[name] = self._stamp(name)
-            setattr(self, name, _load(self._path(name)))
+        # Load everything first: a damaged file must stay "changed", or the next save would replace it
+        loaded = {name: (self._stamp(name), load_json_dict(self._path(name))) for name in _FILES}
+        for name, (stamp, data) in loaded.items():
+            self._stamps[name] = stamp
+            setattr(self, name, data)
 
     def _replay(self) -> set[str]:
         """Reload the files and apply this store's unsaved operations on top."""
@@ -205,7 +210,7 @@ class TaxonomyStore:
 
     def set_validated(self, sender_address: str, category: str) -> None:
         sender = normalize_address(sender_address)
-        if sender not in self.own_addresses:
+        if sender and sender not in self.own_addresses:
             self._record(("validate", sender, category))
 
     def set_folder_category(self, folder: str, category: str | None) -> None:

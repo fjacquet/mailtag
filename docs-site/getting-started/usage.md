@@ -16,7 +16,7 @@ python src/main.py run --provider imap --validate
 python src/main.py run --provider gmail
 ```
 
-`run` files INBOX into the action folders, archives old action-folder mail into its category and learns from the mails you filed out of `5-A revoir`. Do not run `serve` in Docker (with `db/` mounted) while a `run` works on the Mac: the rule files' lock does not cross the Docker Desktop VM.
+`run` files INBOX into the action folders, archives old action-folder mail into its category and learns from the mails you filed out of `5-A revoir`. It exits with code 1 when an account failed, even in part (a mail not moved, a folder not read). Do not run `serve` in Docker (with `db/` mounted) while a `run` works on the Mac: the rule files' lock does not cross the Docker Desktop VM.
 
 Gmail runs through the **Gmail API** (OAuth, see [Configuration](configuration.md#gmail-api-setup)): the
 `db/taxonomy/` rules and centroids are shared with Infomaniak, but each account keeps its own pending
@@ -96,12 +96,12 @@ uv run python scripts/taxonomy_setup.py refile-review --provider imap|gmail --ap
 
 ```bash
 python src/main.py serve                          # 127.0.0.1:8000, Swagger UI at /docs
-python src/main.py serve --host 0.0.0.0 --reload  # development
+python src/main.py serve --host 0.0.0.0 --reload  # needs WEBHOOK_API_KEY
 ```
 
 Requests carry an `X-API-Key` header (`WEBHOOK_API_KEY`), except `/health`, `/docs`, `/redoc` and `/openapi.json`. `POST /classify` and `/classify-batch` return categories only. `POST /classify-and-move` classifies an INBOX mail, moves it to its action folder like `run` does and records it in the account's pending archive:
 
-- `msg_id` is the mail's UID in the account's INBOX.
+- `msg_id` is the mail's UID in the account's INBOX (one mail, no range).
 - `message_id` is its `Message-ID` header. Without it the mail is moved but not tracked, so it is never archived or learned from.
 - A mail that already has a pending entry (a retried request) is not learned from a second time.
 

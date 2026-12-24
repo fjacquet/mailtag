@@ -705,7 +705,7 @@ class TestArchiveSweep:
 
         result = run_archive(service, pending, rules, days=7, today=TODAY)
 
-        assert result == {"archived": 1, "learned": 1, "orphans": 0}
+        assert result == {"archived": 1, "learned": 1, "orphans": 0, "failed": False}
         # The mail moved to its category: the action label is gone, other labels (github) survive.
         assert messages["a"]["labelIds"] == {"L_github", "L_dom_sante"}
         rules.set_validated.assert_called_once_with("sender-b@example.com", "Santé")

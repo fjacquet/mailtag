@@ -42,9 +42,11 @@ def parse_sender(sender_raw) -> tuple[str, str]:
 
     # Handle email.header.Header objects
     if hasattr(email.header, "Header") and isinstance(sender_raw, email.header.Header):
-        sender_raw = str(sender_raw)
+        # Raw 8-bit bytes: str() would replace them with U+FFFD
+        value, charset = email.header.decode_header(sender_raw)[0]
+        sender_raw = value if charset == "unknown-8bit" else str(sender_raw)
     # Handle bytes objects with encoding detection
-    elif isinstance(sender_raw, bytes):
+    if isinstance(sender_raw, bytes):
         try:
             sender_raw = sender_raw.decode("utf-8")
         except UnicodeDecodeError:
@@ -71,7 +73,8 @@ def parse_sender(sender_raw) -> tuple[str, str]:
 
     # If parseaddr didn't extract an address, try regex as fallback
     if not address and sender_raw:
-        match = re.match(r"(.+?)\s*<(.+?)>", sender_raw)
+        # The last <...> (a comment may follow) is the address: an unquoted name before it may contain others
+        match = re.match(r"(.*)<([^<>]+)>\s*(?:\([^()<>]*\)\s*)?$", sender_raw, re.DOTALL)
         if match:
             name, address = match.groups()
         else:

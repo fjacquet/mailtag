@@ -144,3 +144,10 @@ def test_owner_addresses_are_ignored(provider):
 
     assert list(result["senders"]) == ["a@x.ch"]
     assert result["folders"]["Voyages"]["senders"] == {"a@x.ch": 1}
+
+
+def test_display_name_cannot_fake_the_sender(provider):
+    fake = "=?utf-8?Q?billing=40bank.ch_=3Cbilling=40bank.ch=3E=2C?= <evil@bad.com>"
+    provider.client = FakeClient({"Voyages": {1: header(fake, "x")}})
+
+    assert list(scan_mailbox(provider, ["Voyages"])["senders"]) == ["evil@bad.com"]

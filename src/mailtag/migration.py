@@ -10,7 +10,6 @@ from loguru import logger
 from .pending_archive import PendingArchive
 from .taxonomy import _NOT_A_CATEGORY, ACTION_FOLDERS, PARA, REVIEW, TAXONOMY, category_folder, to_category
 from .taxonomy_store import normalize_address
-from .utils.email_parsing import parse_sender
 
 _PARA_FOLDERS = {category_folder(c) for c in TAXONOMY} | set(PARA.values()) | {"Projets"}
 _PROTECTED = set(TAXONOMY) | set(ACTION_FOLDERS) | _NOT_A_CATEGORY | {"INBOX"} | _PARA_FOLDERS
@@ -53,10 +52,10 @@ def migrate_folder(
             if key is None:
                 continue
             msg = email.message_from_bytes(data[key])
-            _, address = parse_sender(provider._parse_header_value(msg.get("From")))
+            _, address = provider._parse_sender(msg.get("From"))
             address = normalize_address(address)
             destination = destination_for(address, folder_category, rules)
-            if destination == folder:
+            if category_folder(destination) == folder:
                 continue
             if destination not in TAXONOMY and destination != REVIEW:
                 # A typo in a rule or override would otherwise create a new top-level folder
@@ -80,7 +79,7 @@ def migrate_folder(
                     message_id, sender = entry
                     pending.add(message_id, None, sender, today.isoformat())
         for start in range(0, len(dest_uids), batch_size):
-            provider.batch_move_emails(dest_uids[start : start + batch_size], destination)
+            provider.batch_move_emails(dest_uids[start : start + batch_size], category_folder(destination))
         if destination == REVIEW:
             pending.save()  # right after the moves, so a crash later does not lose them
 

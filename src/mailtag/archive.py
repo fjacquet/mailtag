@@ -26,10 +26,15 @@ def _message_ids(client, uids: list[int]) -> dict[int, str]:
     return ids
 
 
-def _learn_from_review(client, pending: PendingArchive, rules, present: set[str], validate: bool) -> int:
-    """Entries sent to review that the user filed into a category become validated sender rules."""
+def _learn_from_review(
+    client, pending: PendingArchive, rules, present: set[str], validate: bool
+) -> tuple[int, bool]:
+    """Entries sent to review that the user filed into a category become validated sender rules.
+
+    Returns the number learned, and whether a category folder could not be read."""
     waiting = {mid: e for mid, e in pending.items() if e["category"] is None and mid not in present}
     learned = 0
+    unreadable = False
     for category in TAXONOMY:
         if not waiting:
             break
@@ -40,6 +45,7 @@ def _learn_from_review(client, pending: PendingArchive, rules, present: set[str]
             found_mids = [mid for mid in list(waiting) if client.search(["HEADER", "Message-ID", mid])]
         except (imaplib.IMAP4.error, ConnectionError, TimeoutError, OSError) as e:
             logger.warning(f"Could not read folder {category}: {e}")
+            unreadable = True
             continue
         for mid in found_mids:
             logger.info(f"Learned rule from review: {waiting[mid]['sender']} -> {category}")
@@ -48,18 +54,21 @@ def _learn_from_review(client, pending: PendingArchive, rules, present: set[str]
                 pending.remove(mid)
             del waiting[mid]
             learned += 1
-    return learned
+    return learned, unreadable
 
 
 def run_archive(
     provider, pending: PendingArchive, rules, days: int, today: date, validate: bool = False
 ) -> dict:
-    """Archive seen, unflagged emails received `days` ago or more into their category."""
+    """Archive seen, unflagged emails received `days` ago or more into their category.
+
+    `failed` in the result: a folder could not be read or a move failed."""
     client = provider.client
     cutoff = today - timedelta(days=days)
     present: set[str] = set()
     archived = 0
     unreadable = False
+    move_failed = False
 
     for folder in ACTION_FOLDERS:
         try:
@@ -93,16 +102,18 @@ def run_archive(
                 provider.batch_move_emails(uids, category_folder(category))
             except (imaplib.IMAP4.error, ConnectionError, TimeoutError, OSError) as e:
                 logger.error(f"Could not archive {len(uids)} emails to {category}: {e}")
+                move_failed = True
                 continue
             for uid in uids:
                 pending.remove(ids[uid])
                 present.discard(ids[uid])
             archived += len(uids)
 
-    learned = _learn_from_review(client, pending, rules, present, validate)
+    learned, category_unreadable = _learn_from_review(client, pending, rules, present, validate)
 
     # A folder that could not be read tells us nothing about whether its entries are
     # orphans — never treat that as evidence, so skip orphan removal entirely this run.
+    unreadable = unreadable or category_unreadable
     orphans = [] if unreadable else [mid for mid, _ in pending.items() if mid not in present]
     if not validate:
         for mid in orphans:
@@ -111,4 +122,9 @@ def run_archive(
         rules.save()
 
     logger.info(f"Archive sweep: {archived} archived, {learned} learned, {len(orphans)} orphan entries")
-    return {"archived": archived, "learned": learned, "orphans": len(orphans)}
+    return {
+        "archived": archived,
+        "learned": learned,
+        "orphans": len(orphans),
+        "failed": unreadable or move_failed,
+    }
