@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-24
+
 ### Added
 
 - `POST /api/v1/run?wait=true` answers when the run is over, with its outcome: n8n needs no fixed delay.
