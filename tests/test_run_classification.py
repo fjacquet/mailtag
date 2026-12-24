@@ -1,5 +1,6 @@
 """End-to-end run of `run_classification` in taxonomy mode, IMAP provider mocked."""
 
+import imaplib
 import json
 
 import pytest
@@ -41,7 +42,7 @@ def _config(tmp_path):
         imap=ImapConfig(host="h", user="u@x.ch", password="p"),
         gmail=GmailConfig(credentials_file="c", token_file="t"),
         fast_parse=FastParseConfig(batch_size=100),
-        mlx=MLXConfig(enabled=False),
+        mlx=MLXConfig(enabled=True),
         taxonomy=TaxonomyConfig(
             taxonomy_db_dir=str(tmp_path / "taxonomy"),
             pending_archive_file=str(tmp_path / "pending.json"),
@@ -85,7 +86,7 @@ def env(mocker, tmp_path, monkeypatch):
         ],
     )
     mocker.patch.object(Classifier, "_llm_categories", side_effect=lambda emails: ["Santé"] * len(emails))
-    archive = mocker.patch.object(tasks, "run_archive")
+    archive = mocker.patch.object(tasks, "run_archive", return_value={"failed": False})
     return _provider(mocker), archive
 
 
@@ -152,6 +153,18 @@ def test_run_writes_no_manual_matching_dump(env, tmp_path):
     assert not (tmp_path / "data").exists()
 
 
+def test_unauthenticated_junk_mail_stays_in_junk(env, mocker):
+    provider, _ = env
+    selected = {}
+    provider.client.select_folder.side_effect = lambda name, readonly=False: selected.update(name=name)
+    provider.client.search.side_effect = lambda *a: [1] if selected["name"] == "Junk" else []
+    provider.get_email_headers.return_value = {"1": HEADERS["1"]}  # its sender has a rule
+
+    _run(provider, False)
+
+    provider.batch_move_emails.assert_not_called()
+
+
 def test_junk_folder_mail_covered_by_a_rule_is_routed(env, tmp_path, mocker):
     _, _ = env
     provider = _provider(mocker)
@@ -160,7 +173,7 @@ def test_junk_folder_mail_covered_by_a_rule_is_routed(env, tmp_path, mocker):
     provider.client.search.side_effect = lambda *a: {"INBOX": [1, 2, 3], "Junk": [9]}.get(
         selected["name"], []
     )
-    junk = {**HEADERS["1"], "message_id": "<9@x>"}
+    junk = {**HEADERS["1"], "message_id": "<9@x>", "dmarc_pass": True}
     provider.get_email_headers.side_effect = lambda uids: {
         str(u): junk if str(u) == "9" else HEADERS[str(u)] for u in uids
     }
@@ -206,3 +219,74 @@ def test_all_providers_share_one_classifier(mocker, tmp_path):
     build.assert_called_once()
     assert build.call_args.kwargs["read_only"] is True
     assert [c.args[2] for c in run.call_args_list] == [build.return_value] * 2
+
+
+def test_rules_only_mode_downloads_no_body(env, tmp_path):
+    provider, _ = env
+    tasks.CONFIG.mlx.enabled = False
+
+    _run(provider, False)
+
+    provider.get_full_emails.assert_not_called()
+    moves = [(c.args[0], c.args[1]) for c in provider.batch_move_emails.call_args_list]
+    assert moves == [(["1"], "4-Pour info"), (["2", "3"], REVIEW)]
+    pending = json.loads((tmp_path / "pending.json").read_text(encoding="utf-8"))
+    assert pending["<3@x>"] == {
+        "category": None,
+        "sender": "who@unknown.ch",
+        "added": pending["<3@x>"]["added"],
+    }
+
+
+def test_run_reports_success(env):
+    provider, _ = env
+    assert tasks.run_classification(provider, True, Classifier(tasks.CONFIG, read_only=True)) is True
+
+
+@pytest.mark.parametrize(
+    "error", [ConnectionError("login"), imaplib.IMAP4.error("bad"), OSError(28, "No space left on device")]
+)
+def test_run_reports_failure(env, error):
+    provider, _ = env
+    provider.connect.side_effect = error
+    assert tasks.run_classification(provider, True, Classifier(tasks.CONFIG, read_only=True)) is False
+
+
+def test_a_lost_connection_on_select_is_a_failure(env):
+    """An unread INBOX must not look like an empty one."""
+    provider, _ = env
+    provider.client.select_folder.side_effect = imaplib.IMAP4.abort("socket error: EOF")
+    assert tasks.run_classification(provider, True, Classifier(tasks.CONFIG, read_only=True)) is False
+
+
+@pytest.mark.parametrize("mlx", [True, False])
+@pytest.mark.parametrize("lost", ["1", "3"])  # 1: moved by a rule in Pass 1, 3: sent to review in Pass 3
+def test_a_failed_move_is_a_failure(env, mlx, lost):
+    provider, archive = env
+    tasks.CONFIG.mlx.enabled = mlx
+
+    def move(uids, folder):
+        if lost in uids:
+            raise TimeoutError("timed out")
+
+    provider.batch_move_emails.side_effect = move
+
+    assert tasks.run_classification(provider, False, Classifier(tasks.CONFIG)) is False
+    archive.assert_called_once()  # the rest of the run still happens
+
+
+def test_a_failed_archive_sweep_is_a_failure(env):
+    provider, archive = env
+    archive.return_value = {"failed": True}
+    assert tasks.run_classification(provider, False, Classifier(tasks.CONFIG)) is False
+
+
+def test_moving_everything_is_a_success(env):
+    provider, _ = env
+    assert tasks.run_classification(provider, False, Classifier(tasks.CONFIG)) is True
+
+
+def test_mail_gone_before_its_body_is_read_is_no_failure(env):
+    provider, _ = env
+    provider.get_full_emails.return_value = FULL[:1]  # the owner deleted mail 3 meanwhile
+    assert tasks.run_classification(provider, False, Classifier(tasks.CONFIG)) is True

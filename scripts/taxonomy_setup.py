@@ -82,7 +82,7 @@ def _account(provider: str):
 
         if CONFIG.gmail is None:
             sys.exit("No [gmail] section in config.toml")
-        return GmailApiService(CONFIG.gmail, CONFIG.fast_parse), CONFIG.gmail
+        return GmailApiService(CONFIG.gmail, CONFIG.fast_parse, interactive=True), CONFIG.gmail
     from mailtag.imap_service import ImapService
 
     return ImapService(CONFIG.imap, CONFIG.fast_parse), CONFIG.imap

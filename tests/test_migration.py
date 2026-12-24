@@ -172,8 +172,8 @@ def test_migrate_folder_apply_groups_by_destination(mocker, provider, pending):
     assert counts == {"Santé": 1, "Achats": 1}
     assert spy.call_count == 2
     assert client.folders["Voyages"] == {}
-    assert client.folders["Santé"] == {1: mail("a@x.ch", "<1>")}
-    assert client.folders["Achats"] == {2: mail("b@x.ch", "<2>")}
+    assert client.folders["Domaines/Santé"] == {1: mail("a@x.ch", "<1>")}
+    assert client.folders["Archive/Achats"] == {2: mail("b@x.ch", "<2>")}
 
 
 def test_migrate_folder_review_destination_adds_pending_entry_before_move(provider, pending):
@@ -217,17 +217,17 @@ def test_moves_are_sent_in_batches(mocker, provider, pending):
     migrate_folder(provider, "Voyages", "Achats", FakeRules(), pending, TODAY, apply=True, batch_size=1)
 
     assert spy.call_count == 2
-    assert client.folders["Achats"] == {1: mail("a@x.ch", "<1>"), 2: mail("b@x.ch", "<2>")}
+    assert client.folders["Archive/Achats"] == {1: mail("a@x.ch", "<1>"), 2: mail("b@x.ch", "<2>")}
 
 
 def test_mail_whose_destination_is_its_own_folder_is_not_moved(provider, pending):
-    client = FakeClient({"Achats": {1: mail("a@x.ch", "<1>")}})
+    client = FakeClient({"Archive/Achats": {1: mail("a@x.ch", "<1>")}})
     moving(provider, client)
 
-    counts = migrate_folder(provider, "Achats", "Achats", FakeRules(), pending, TODAY, apply=True)
+    counts = migrate_folder(provider, "Archive/Achats", "Achats", FakeRules(), pending, TODAY, apply=True)
 
     assert counts == {}
-    assert client.folders["Achats"] == {1: mail("a@x.ch", "<1>")}
+    assert client.folders["Archive/Achats"] == {1: mail("a@x.ch", "<1>")}
 
 
 def test_second_pass_finds_nothing_left_to_migrate(provider, pending):

@@ -7,7 +7,7 @@ MailTag files each email into one of **19 business-sector categories**. A chain 
 Passes are only about cost: rules read headers, models read the body.
 
 ```
-INBOX and junk folder (IMAP)
+INBOX and junk folder (junk: only mail our server reports as dmarc=pass)
     |
     v
 [Pass 1: rules on headers]   validated sender -> learned sender -> validated domain -> computed domain

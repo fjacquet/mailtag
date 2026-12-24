@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from mailtag.pending_archive import PendingArchive
 
 
@@ -28,11 +30,17 @@ def test_save_is_atomic_and_leaves_no_temp_file(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["pending.json", "pending.json.lock"]
 
 
-def test_missing_or_corrupt_file_starts_empty(tmp_path):
+def test_missing_file_starts_empty(tmp_path):
     assert PendingArchive(tmp_path / "none.json").items() == []
+
+
+@pytest.mark.parametrize("content", ["{not json", "[]"])
+def test_damaged_file_is_an_error_and_is_kept(tmp_path, content):
     bad = tmp_path / "bad.json"
-    bad.write_text("{not json", encoding="utf-8")
-    assert PendingArchive(bad).items() == []
+    bad.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match="bad.json"):
+        PendingArchive(bad)
+    assert bad.read_text(encoding="utf-8") == content
 
 
 def test_two_instances_saving_different_adds_keep_both(tmp_path):

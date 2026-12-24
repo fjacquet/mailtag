@@ -20,10 +20,11 @@ except ModuleNotFoundError as e:  # pragma: no cover - exercised via tests
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
 
-def get_gmail_service(credentials_file: str, token_file: str):
+def get_gmail_service(credentials_file: str, token_file: str, interactive: bool = False):
     """
     Authenticates with the Gmail API and returns a service object.
     Handles the OAuth 2.0 flow, including token refreshing and user consent.
+    Without `interactive`, a missing consent is a ConnectionError: nobody would answer the browser.
     """
     if not GOOGLE_DEPS_AVAILABLE:
         raise ImportError(
@@ -54,6 +55,11 @@ def get_gmail_service(credentials_file: str, token_file: str):
                     "in your project's root directory."
                 )
                 return None
+            if not interactive:
+                raise ConnectionError(
+                    "Gmail needs a new login: run "
+                    "`python src/main.py run --provider gmail --validate` in a terminal"
+                )
             try:
                 flow = InstalledAppFlow.from_client_secrets_file(credentials_file, SCOPES)
                 creds = flow.run_local_server(port=0)
@@ -77,7 +83,8 @@ def get_gmail_service(credentials_file: str, token_file: str):
                 return None
 
         logger.info(f"Saving new credentials to '{token_file}'.")
-        with open(token_file, "w") as token:
+        with open(token_file, "w", opener=lambda path, flags: os.open(path, flags, 0o600)) as token:
+            os.fchmod(token.fileno(), 0o600)  # a file that existed keeps its old mode otherwise
             token.write(creds.to_json())
 
     try:

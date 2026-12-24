@@ -1228,22 +1228,6 @@ wheels = [
 ]
 
 [[package]]
-name = "laya"
-version = "0.4.22"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "huggingface-hub" },
-    { name = "numpy" },
-    { name = "safetensors" },
-    { name = "torch" },
-    { name = "transformers" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/18/56/3f3c9efa4cb6c8087926548e97cde7c408a1ae49fe2f3bfa962741778672/laya-0.4.22.tar.gz", hash = "sha256:eaed70b09d6555357ef49493d23a80678218159ced7b8d1808b6061b3d2ba529", size = 1397433, upload-time = "2026-11-03T15:35:27.366Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/74/ed14b1033ac5303ccc29ecbf3ba6ff24d2d19e58bab0259b3d4e0b4fcb33/laya-0.4.22-py3-none-any.whl", hash = "sha256:7e8cad8ca4cb76588ef608e70ad6753bae612885e015aeeeae7b43268ec5fd5a", size = 464232, upload-time = "2026-11-03T15:35:25.458Z" },
-]
-
-[[package]]
 name = "librt"
 version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1456,23 +1440,17 @@ source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "click" },
-    { name = "einops" },
     { name = "fastapi" },
     { name = "google-api-python-client" },
     { name = "google-auth-httplib2" },
     { name = "google-auth-oauthlib" },
     { name = "imapclient" },
     { name = "loguru" },
-    { name = "mlx" },
-    { name = "mlx-lm" },
     { name = "numpy" },
     { name = "pydantic" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
-    { name = "scikit-learn" },
-    { name = "sentence-transformers" },
     { name = "streamlit" },
-    { name = "transformers" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1499,8 +1477,13 @@ gmail = [
     { name = "google-auth-httplib2" },
     { name = "google-auth-oauthlib" },
 ]
-laya = [
-    { name = "laya" },
+mlx = [
+    { name = "einops" },
+    { name = "mlx" },
+    { name = "mlx-lm" },
+    { name = "scikit-learn" },
+    { name = "sentence-transformers" },
+    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
@@ -1514,7 +1497,7 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.13.4" },
     { name = "click", specifier = ">=8.2.1" },
     { name = "cyclonedx-bom", marker = "extra == 'dev'" },
-    { name = "einops", specifier = ">=0.8.1" },
+    { name = "einops", marker = "extra == 'mlx'", specifier = ">=0.8.1" },
     { name = "faker", marker = "extra == 'dev'" },
     { name = "fastapi", specifier = ">=0.115.14" },
     { name = "google-api-python-client", specifier = "==2.179.0" },
@@ -1524,14 +1507,13 @@ requires-dist = [
     { name = "google-auth-oauthlib", specifier = "==1.2.2" },
     { name = "google-auth-oauthlib", marker = "extra == 'gmail'" },
     { name = "imapclient", specifier = ">=3.0.1" },
-    { name = "laya", marker = "extra == 'laya'", specifier = ">=0.3.22" },
     { name = "loguru", specifier = ">=0.7.2" },
     { name = "mkdocs-gen-files", marker = "extra == 'docs'", specifier = ">=0.5.0" },
     { name = "mkdocs-literate-nav", marker = "extra == 'docs'", specifier = ">=0.6.0" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.6.0" },
     { name = "mkdocstrings", extras = ["python"], marker = "extra == 'docs'", specifier = ">=0.29.0" },
-    { name = "mlx", specifier = ">=0.18.0" },
-    { name = "mlx-lm", specifier = ">=0.31.0" },
+    { name = "mlx", marker = "extra == 'mlx'", specifier = ">=0.18.0" },
+    { name = "mlx-lm", marker = "extra == 'mlx'", specifier = ">=0.31.0" },
     { name = "numpy", specifier = ">=1.24.0" },
     { name = "pendulum", marker = "extra == 'dev'" },
     { name = "pydantic", specifier = "==2.11.7" },
@@ -1541,15 +1523,15 @@ requires-dist = [
     { name = "python-dotenv", specifier = "==1.2.2" },
     { name = "pyyaml", specifier = "==6.0.2" },
     { name = "ruff", marker = "extra == 'dev'" },
-    { name = "scikit-learn", specifier = ">=1.5" },
-    { name = "sentence-transformers", specifier = ">=2.2.0" },
+    { name = "scikit-learn", marker = "extra == 'mlx'", specifier = ">=1.5" },
+    { name = "sentence-transformers", marker = "extra == 'mlx'", specifier = ">=2.2.0" },
     { name = "streamlit", specifier = ">=1.46.1" },
-    { name = "transformers", specifier = ">=5.16.1,<5.17" },
+    { name = "transformers", marker = "extra == 'mlx'", specifier = ">=5.16.1,<5.17" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
     { name = "yamlfix", marker = "extra == 'dev'" },
     { name = "yamllint", marker = "extra == 'dev'" },
 ]
-provides-extras = ["dev", "gmail", "laya", "docs"]
+provides-extras = ["dev", "gmail", "mlx", "docs"]
 
 [package.metadata.requires-dev]
 dev = [

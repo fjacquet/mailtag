@@ -10,16 +10,12 @@ WORKDIR /app
 # Copy dependency files first for layer caching
 COPY pyproject.toml uv.lock ./
 
-# Remove Apple Silicon-only MLX dependencies and re-lock without them
-RUN sed -i '/^\s*"mlx>=/d; /^\s*"mlx-lm>=/d; /^\s*"sentence-transformers>=/d; /^\s*"scikit-learn>=/d; /^\s*"transformers>=/d; /^\s*# 5.17 removed/d; /^\s*"einops>=/d; /^\s*# MLX dependencies/d' pyproject.toml \
-    && rm uv.lock
-
-# Install runtime deps only (no dev, no MLX)
-RUN uv sync --no-dev --no-install-project
+# Locked runtime deps only (no dev, no MLX: that is the `mlx` extra)
+RUN uv sync --frozen --no-dev --no-install-project
 
 # Copy source and install the project itself
 COPY src/ src/
-RUN uv sync --no-dev --no-editable
+RUN uv sync --frozen --no-dev --no-editable
 
 # Stage 2: Runtime
 FROM docker.io/library/python:3.13-slim

@@ -19,13 +19,13 @@ Gmail runs through the **Gmail API** (OAuth, see [Configuration](configuration.m
 `gmail` extra installs the Gmail API/OAuth client libraries `GmailApiService` needs:
 
 ```bash
-uv sync -U --extra gmail
+uv sync -U --extra mlx --extra gmail
 ```
 
 ### Optional: Documentation tools
 
 ```bash
-uv sync -U --extra docs
+uv sync -U --extra mlx --extra docs
 ```
 
 ## Verify Installation
@@ -35,6 +35,8 @@ python src/main.py --help
 ```
 
 ## MLX Models
+
+The `mlx` extra (included in `--all-extras`) installs the model libraries; rules-only use does not need it.
 
 Models are downloaded automatically on first use. The defaults are:
 

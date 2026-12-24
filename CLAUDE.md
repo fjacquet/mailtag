@@ -21,7 +21,7 @@ One AI path: the **MLX local path**, configured in `config.toml [mlx]`. It uses 
 
 **Current setting: Pass 3 at rest** (`[mlx] enabled = false` in `config.toml`, 2026-10-01): measured on mail no rule covers, no model reaches 85 % precision (logistic regression ≈ 67–71 % at threshold 0.90 on ≈ 20 % of it), so rules classify and everything else goes to `5-A revoir`.
 
-**Laya (feasibility study)**: `[classifier] mode = "laya"` (default `"mlx"`) replaces nomic and Gemma in Pass 3 with the Laya classifier (`src/mailtag/laya_provider.py`, `uv sync --extra laya`; spec `docs/superpowers/specs/2026-10-01-laya-faisabilite-design.md`). A `laya.Router` sends each mail to the `english` or `multilingual` checkpoint (`[laya] routing`), which answers one `choice` question over the 19 categories (English labels from `TAXONOMY_EN` for the English checkpoint). A mail is classified at `answer_confidence ≥ classify_threshold` and counts as an agreement at `≥ learn_threshold`, both per checkpoint in `[laya]` and inert (1.01) until `uv run python scripts/eval_embeddings.py laya` proposes them. `data/laya_neutral_calibration.json` neutralises the English checkpoint's shipped temperatures, which sharpen confidence past 11 options. Zero-shot was measured and rejected (verdict in the spec); the default stays `mlx`.
+A Laya classifier was tried and rejected (`docs/superpowers/specs/2026-10-01-laya-faisabilite-design.md`); its code is in the git history before 2.4.
 
 **Logistic regression**: `[classifier] mode = "logreg"` replaces nomic centroids and Gemma in Pass 3 with a logistic regression over nomic embeddings (`src/mailtag/logreg_provider.py`; spec `docs/superpowers/specs/2026-10-01-logreg-pass3-design.md`). `scripts/taxonomy_setup.py train` (also run by `build`) fits it on `data/training_corpus.json` when that file exists (see `harvest` below), else on `data/taxonomy_corpus.json`, and writes `data/taxonomy_logreg.npz` (classes, coefficients, intercepts, embedding model; numpy only at run time). `scripts/taxonomy_setup.py harvest` (read-only, IMAP) builds `data/training_corpus.json` from the category folders: a mail counts only if its sender's rule gives its folder's category, at most 20 per sender; `train` prefers it, capped to `[logreg] per_sender`. Re-running `harvest` makes `train` use `data/training_corpus.json`; keep it only if `eval_embeddings.py logreg` says it wins (otherwise move it aside). `data/taxonomy_corpus.json` stays the test set (its verified mails) and the centroid source; `build` keeps it when a re-read loses more than half of it. The evaluation groups its folds by domain (by sender on personal domains). A mail is classified at top probability ≥ `[logreg] classify_threshold` and counts as an agreement at ≥ `learn_threshold`; `uv run python scripts/eval_embeddings.py logreg` proposes both (target 85 % precision on unknown senders). Measured with domain-grouped folds, no threshold reaches 85 % on unknown domains, so the `[logreg]` thresholds are 1.01 (inert: logreg mode classifies nothing and sends uncovered mail to `5-A revoir`) until a better model or taxonomy changes it. The harvested corpus gained 2 points of top-1 but did not beat `data/taxonomy_corpus.json` on that criterion (0 % vs 0 % classified at 85 %), so it is kept aside as `data/training_corpus.rejected.json` and `train` uses the old corpus. Gemma stays for `crosscheck` and `review-scan`.
 
@@ -60,11 +60,11 @@ Taxonomy preparation, migration and bulk review are `scripts/taxonomy_setup.py` 
 
 `run` (`src/mailtag/utils/tasks.py`) works per account, IMAP or Gmail (`GmailApiService` is an `ImapService`), with a `PendingArchive` and one `TaxonomyStore`:
 
-1. **Pass 1 (rules, headers only)** on the junk folder, then INBOX, in batches of `fast_parse.batch_size`: validated sender → learned sender → validated domain → computed domain. A match is routed to its action folder and recorded in the account's `pending_archive` file.
-2. **Pass 3 (models, full body)** for the rest (`classifier.py`): nomic centroids classify at score ≥ `nomic_threshold`; otherwise Gemma must agree with nomic's top choice; otherwise the mail goes to `5-A revoir`. In laya mode Laya alone decides, in logreg mode the logistic regression alone (see AI Model Configuration). Pass 3 is currently at rest (`[mlx] enabled = false`, so everything the rules miss goes to `5-A revoir`). Routing to action folders (`routing.py`, `action_rules.py`) records a `pending_archive` entry per mail.
+1. **Pass 1 (rules, headers only)** on the junk folder, then INBOX, in batches of `fast_parse.batch_size`: validated sender → learned sender → validated domain → computed domain. A match is routed to its action folder and recorded in the account's `pending_archive` file. Junk mail is routed only if our own server (`auth_server`: `mx.google.com` for Gmail, `[imap] auth_server` for IMAP, unset = never) reports `dmarc=pass` for it.
+2. **Pass 3 (models, full body)** for the rest (`classifier.py`): nomic centroids classify at score ≥ `nomic_threshold`; otherwise Gemma must agree with nomic's top choice; otherwise the mail goes to `5-A revoir`. In logreg mode the logistic regression alone decides (see AI Model Configuration). Pass 3 is currently at rest (`[mlx] enabled = false`, so everything the rules miss goes to `5-A revoir` from its headers, no body is downloaded). Routing to action folders (`routing.py`, `action_rules.py`) records a `pending_archive` entry per mail.
 3. **Archive sweep** (`archive.py`): seen, unflagged mail older than `archive_after_days` moves into its category folder.
 
-`--validate` moves nothing and writes nothing (`Classifier(read_only=True)`).
+`--validate` moves nothing and writes nothing (`Classifier(read_only=True)`). `run` exits 1 when an account failed, even in part (a failed move, a folder the sweep could not read).
 
 ### Taxonomy
 
@@ -98,7 +98,7 @@ Rule state lives in JSON files, no database class:
 - `db/pending_archive.json`, `db/pending_archive_gmail.json`: category of each mail waiting in an action folder, keyed by Message-ID (`PendingArchive`)
 - `data/taxonomy_centroids.npz`, `data/taxonomy_logreg.npz`, `data/training_corpus.json` (when present), `data/legacy_folders.json`, `data/non_commercial_domains.yaml`
 
-All lookups lowercase-normalize sender addresses and domains. **Automatic backups**: `db/taxonomy/*.json` and `db/pending_archive*.json` are copied to `db/backups/` at the start of each `run` (`utils/db_backup.py`), 10 most recent copies per file.
+All lookups lowercase-normalize sender addresses and domains. **Automatic backups**: `db/taxonomy/*.json` and `db/pending_archive*.json` are copied to `db/backups/` at the start of each `run` (`utils/db_backup.py`), 10 most recent copies per file; old copies are deleted only after a run that reached its end. A damaged rule or pending file stops the run (it is never read as empty).
 
 ### MLX Provider Architecture
 
@@ -116,7 +116,7 @@ FastAPI-based HTTP API (`src/mailtag/api/`) for external integrations (N8N, webh
 - **App factory**: `create_app()` in `src/mailtag/api/__init__.py` — lifespan manages the Classifier lifecycle
 - **Routes**: `src/mailtag/api/routes/classify.py` (POST classify, classify-batch, classify-and-move), `run.py` (POST `/api/v1/run?provider=&validate=`, GET `/api/v1/run/status`) and `health.py` (GET health, status)
 - **`/run`**: starts `main.start_classification_run` in a background thread (one at a time: 409 otherwise; 403 for a real run when `allow_move` is false). `/run/status` reports `idle|running|ok|error`; mail-connection failures that `run_classification` only logs are collected through a loguru sink on the run thread and make the state `error`. Tests must never reach the real mailboxes: `tests/test_run_api.py` stubs `main.start_classification_run` in its fixture.
-- **Auth**: `X-API-Key` header via `APIKeyMiddleware` — exempts `/health`, `/docs`, `/redoc`, `/openapi.json`
+- **Auth**: `serve` refuses to listen beyond this machine without `WEBHOOK_API_KEY`; `X-API-Key` header via `APIKeyMiddleware` — exempts `/health`, `/docs`, `/redoc`, `/openapi.json`
 - **Schemas**: Pydantic models in `src/mailtag/api/schemas.py` with Swagger examples
 - **State**: `AppState` singleton in `src/mailtag/api/dependencies.py`
 - **Config**: `[webhook]` section in `config.toml` — host, port, api_key, allow_move, max_batch_size
@@ -130,9 +130,8 @@ Route handlers use sync `def` (not `async def`) — FastAPI runs them in a threa
 
 Multi-stage Docker build for running the API server without Apple Silicon. Rules only: no MLX, no litellm.
 
-- `Dockerfile` — `python:3.13-slim` base, excludes MLX deps via uv overrides, non-root user, healthcheck
-- `docker-compose.yml` — Volumes for `db/`, `data/`, `config.toml`; `MLX_ENABLED=false`
-- `config.docker.toml` — Container-optimized template with env var placeholders
+- `Dockerfile` — `python:3.13-slim` base, installs from `uv.lock` without the `mlx` extra, non-root user, healthcheck
+- `docker-compose.yml` — Volumes for `db/`, `data/`, `secrets/`, `config.toml`; `MLX_ENABLED=false`; needs `WEBHOOK_API_KEY`
 
 With `[mlx] enabled = false`, validated and learned senders and domain rules classify; nomic and Gemma are skipped, so everything else goes to `5-A revoir`.
 
@@ -146,7 +145,7 @@ curl http://localhost:8000/health
 
 Two config sources:
 
-- **`config.toml`**: Main config — sections `logging`, `imap`, `gmail`, `fast_parse`, `mlx`, `classifier`, `laya`, `logreg`, `taxonomy`, `webhook`. MLX model defaults live here (single source of truth). Dataclass defaults in `config.py` are fallbacks only.
+- **`config.toml`**: Main config — sections `logging`, `imap`, `gmail`, `fast_parse`, `mlx`, `classifier`, `logreg`, `taxonomy`, `webhook`. MLX model defaults live here (single source of truth). Dataclass defaults in `config.py` are fallbacks only.
 - **`.env`**: Secrets only — `IMAP_USER`, `IMAP_PASSWORD`, `WEBHOOK_API_KEY`. Gmail needs no `.env` entries, only `credentials_file`/`token_file` (OAuth).
 
 ### Gmail through the API
@@ -166,7 +165,7 @@ between accounts; `pending_archive_file` and `junk_folder_name` are per account
 (Gmail defaults: `db/pending_archive_gmail.json`, `"SPAM"`) so each account's archive sweep never
 treats the other's mail as orphaned. Gmail is new-mail only: no `scan`/`migrate`/`prune`, and old Gmail
 labels are never touched. While the OAuth app is in "Testing", the token expires after 7 days and the
-browser consent flow runs again.
+browser consent flow runs again, only from a terminal (`interactive`): the API and scheduled runs fail with a message instead.
 
 ## Key Patterns and Conventions
 

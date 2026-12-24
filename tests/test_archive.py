@@ -66,7 +66,7 @@ def test_archives_only_seen_unflagged_old_known_mails(mocker, pending):
     result = run_archive(provider, pending, db, days=7, today=TODAY)
 
     provider.batch_move_emails.assert_called_once_with([1], "Archive/Achats")
-    assert result == {"archived": 1, "learned": 0, "orphans": 0}
+    assert result == {"archived": 1, "learned": 0, "orphans": 0, "failed": False}
     assert pending.get("<a>") is None
     assert pending.get("<b>") is not None
 
@@ -113,6 +113,7 @@ def test_missing_action_folder_is_skipped(mocker, pending):
         "archived": 0,
         "learned": 0,
         "orphans": 0,
+        "failed": False,
     }
 
 
@@ -134,6 +135,18 @@ def test_one_broken_folder_does_not_abort_the_others(mocker, pending):
 
     provider.batch_move_emails.assert_called_once_with([2], "Archive/Achats")
     assert result["archived"] == 1
+    assert result["failed"] is True
+
+
+def test_a_failed_archive_move_is_reported(mocker, pending):
+    provider, db = setup(mocker, {"4-Pour info": {2: mail("<m>")}})
+    pending.add("<m>", "Achats", "s@x", "2026-09-01")
+    provider.batch_move_emails.side_effect = TimeoutError("timed out")
+
+    result = run_archive(provider, pending, db, days=7, today=TODAY)
+
+    assert result["failed"] is True
+    assert pending.get("<m>") is not None
 
 
 def test_broken_folder_entries_are_not_removed_as_orphans(mocker, pending):
@@ -189,3 +202,18 @@ def test_mail_sorted_into_promotions_by_the_provider_is_never_moved(mocker, pend
     run_archive(provider, pending, db, days=7, today=TODAY)
 
     provider.batch_move_emails.assert_called_once_with([2], "Archive/Achats")
+
+
+def test_unreadable_category_folder_keeps_the_lesson_for_the_next_run(mocker, pending):
+    """The owner filed <r> into Santé, but Santé cannot be read this time."""
+    provider, db = setup(
+        mocker,
+        {"5-A revoir": {}, "Domaines/Santé": {9: mail("<r>")}},
+        broken_folders={"Domaines/Santé"},
+    )
+    pending.add("<r>", None, "doc@clinic.ch", "2026-09-01")
+
+    result = run_archive(provider, pending, db, days=7, today=TODAY)
+
+    assert result["orphans"] == 0
+    assert pending.get("<r>") is not None

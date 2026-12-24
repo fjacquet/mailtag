@@ -105,7 +105,11 @@ class ClassifyAndMoveRequest(BaseModel):
         }
     )
 
-    msg_id: str = Field(..., description="Unique message identifier")
+    msg_id: str = Field(
+        ...,
+        pattern="^[0-9a-fA-F]+$",  # one mail: IMAP would also take a range such as 1:*
+        description="INBOX UID (IMAP) or message id (Gmail)",
+    )
     subject: str = Field(..., description="Email subject line")
     sender_address: str = Field(..., description="Sender email address")
     sender_name: str = Field(default="", description="Sender display name")

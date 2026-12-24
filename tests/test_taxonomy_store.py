@@ -133,10 +133,37 @@ def test_read_only_never_writes(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_missing_or_corrupt_files_start_empty(tmp_path):
-    (tmp_path / "senders.json").write_text("{not json", encoding="utf-8")
+def test_missing_files_start_empty(tmp_path):
     s = TaxonomyStore(tmp_path)
     assert s.validated == {} and s.senders == {} and s.domains == {} and s.folder_overrides == {}
+
+
+@pytest.mark.parametrize("content", ['{"a@x.ch": "Achats",}', "[]"])
+def test_damaged_file_is_an_error(tmp_path, content):
+    (tmp_path / "validated.json").write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match="validated.json"):
+        TaxonomyStore(tmp_path)
+
+
+def test_file_damaged_while_running_is_never_overwritten(tmp_path):
+    s = TaxonomyStore(tmp_path)
+    s.set_validated("a@x.ch", "Achats")
+    s.save()
+    damaged = '{"a@x.ch": "Achats", "b@x.ch": "Santé",}'
+    (tmp_path / "validated.json").write_text(damaged, encoding="utf-8")
+    for _ in range(2):  # the second try must not take the damaged file for one already read
+        with pytest.raises(ValueError):
+            s.set_validated("c@x.ch", "Achats")
+        with pytest.raises(ValueError):
+            s.category_for("a@x.ch")
+    s.save()
+    assert (tmp_path / "validated.json").read_text(encoding="utf-8") == damaged
+
+
+def test_an_empty_sender_is_never_a_rule(tmp_path):
+    s = TaxonomyStore(tmp_path)
+    s.set_validated(" ", "Santé")
+    assert s.validated == {} and s.category_for("") is None
 
 
 def test_write_json_atomic_creates_parent_and_leaves_no_temp_file(tmp_path):
@@ -248,7 +275,7 @@ def test_save_does_not_reload_when_no_other_process_wrote(tmp_path, mocker):
     import mailtag.taxonomy_store as module
 
     s = TaxonomyStore(tmp_path)
-    load = mocker.spy(module, "_load")
+    load = mocker.spy(module, "load_json_dict")
     s.record_agreement("a@x.ch", "Santé")
     s.save()
     s.record_agreement("a@x.ch", "Santé")

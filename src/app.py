@@ -28,8 +28,10 @@ if st.button("Start Classification"):
     logger.add(handler.write, level="INFO")
 
     try:
-        start_classification_run(provider, validate)
-        st.success("Classification complete!")
+        if start_classification_run(provider, validate, interactive=True):
+            st.success("Classification complete!")
+        else:
+            st.error("An account failed, see the logs.")
     except Exception as e:
         st.error(f"An error occurred: {e}")
     finally:

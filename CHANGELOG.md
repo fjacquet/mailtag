@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- A sender name can no longer fake an address: the address is read before the name is decoded.
+- Junk mail is rescued by a rule only if our own mail server reports `dmarc=pass`. Set `[imap] auth_server`
+  to keep this for IMAP; Gmail works out of the box.
+- `serve` refuses to listen beyond this machine without `WEBHOOK_API_KEY`; so does `docker compose`.
+- `secrets/token.json` is written readable by its owner only.
+- `/classify-and-move` accepts one mail id, no longer an IMAP range such as `1:*`.
+
+### Changed
+
+- `run` exits with code 1 when an account failed, also when only a move or a folder failed.
+- A damaged rule or pending-archive file stops the run instead of being read as empty and overwritten.
+- With `[mlx] enabled = false`, mail no rule covers goes to `5-A revoir` without downloading its body.
+- The model libraries moved to the `mlx` extra (`uv sync --all-extras` includes it).
+- The Docker image installs the versions of `uv.lock`, and compose mounts `secrets/`.
+
+### Fixed
+
+- IMAP connections time out after 60 s instead of hanging, and failed moves are left to the next run
+  instead of being repeated on a dead connection.
+- An error during a run is no longer reported as a failed connection.
+- A mail filed out of `5-A revoir` is still learned from when its category folder was unreadable once.
+- Gmail login no longer waits for a browser from the API or a scheduled run.
+- Plural bill words and eBill go to `2-A payer`; `no_reply@`, `donotreply@` and the like no longer count
+  as people.
+- `taxonomy_setup.py migrate` moves mail to the PARA folders.
+- Concurrent API calls no longer share a model at the same time.
+
+### Removed
+
+- The rejected Laya classifier, `config.docker.toml` and the unused Swagger key scheme.
+
 ## [2.3.0] - 2026-11-01
 
 ### Added

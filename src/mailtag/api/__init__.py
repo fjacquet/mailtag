@@ -4,7 +4,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from fastapi.security import APIKeyHeader
 from loguru import logger
 
 from mailtag.config import CONFIG
@@ -14,9 +13,6 @@ from .middleware import APIKeyMiddleware
 from .routes import classify, health, run
 
 API_VERSION = "1.0.0"
-
-# Security scheme for Swagger "Authorize" button
-api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 OPENAPI_TAGS = [
     {
@@ -47,7 +43,6 @@ goes to `5-A revoir`. Without MLX (Docker), only the rules run.
 ## Authentication
 
 All `/api/v1/*` endpoints require an `X-API-Key` header.
-Use the **Authorize** button above to set your API key for testing.
 """
 
 

@@ -2,6 +2,7 @@ import email
 import email.errors
 import email.header
 import imaplib
+import re
 from collections.abc import Callable
 from contextlib import contextmanager
 from typing import Any, TypeVar
@@ -21,7 +22,10 @@ T = TypeVar("T")
 # Maximum number of UIDs to fetch in a single batch to avoid "Too long argument" errors
 # This is now configurable via FastParseConfig.batch_size
 
-HEADER_FETCH = b"BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID LIST-UNSUBSCRIBE LIST-ID PRECEDENCE)]"
+HEADER_FETCH = (
+    b"BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID LIST-UNSUBSCRIBE LIST-ID PRECEDENCE "
+    b"AUTHENTICATION-RESULTS)]"
+)
 
 
 def list_header_flags(msg: email.message.Message) -> tuple[str, bool, bool]:
@@ -31,6 +35,24 @@ def list_header_flags(msg: email.message.Message) -> tuple[str, bool, bool]:
     precedence = str(msg.get("Precedence") or "").strip().lower()
     is_bulk = has_unsubscribe or msg.get("List-Id") is not None or precedence in ("bulk", "list", "junk")
     return message_id, has_unsubscribe, is_bulk
+
+
+def dmarc_pass(msg: email.message.Message, auth_server: str | None) -> bool:
+    """True if `auth_server`, our own mail server, checked that the From domain is genuine.
+
+    Only the first Authentication-Results header counts: a server adds its own on top, and any
+    header below may have been written by the sender. Quoted text and comments may repeat what the
+    sender wrote, so they are removed; anything left unclosed or a second verdict is not a pass.
+    """
+    results = msg.get_all("Authentication-Results")
+    if not auth_server or not results:
+        return False
+    server, _, verdicts = str(results[0]).partition(";")
+    verdicts = re.sub(r'"(?:\\.|[^"\\])*"', "", verdicts)
+    verdicts = re.sub(r"\([^()]*\)", "", verdicts)
+    if server.split()[:1] != [auth_server] or re.search(r'["()]', verdicts):
+        return False
+    return re.findall(r"(?:^|;)\s*dmarc=(\w+)", verdicts) == ["pass"]
 
 
 class ImapService:
@@ -52,32 +74,33 @@ class ImapService:
         """
         try:
             self._connect_with_retry()
-            logger.info(f"Successfully connected to IMAP server: {self.config.host}")
-            yield self
         except (imaplib.IMAP4.error, ConnectionError, TimeoutError, OSError) as e:
             logger.error(f"Failed to connect to IMAP server: {e}")
             self.client = None
             raise ConnectionError(f"IMAP connection failed: {e}") from e
+        logger.info(f"Successfully connected to IMAP server: {self.config.host}")
+        try:
+            yield self
         finally:
-            if self.client:
+            try:
                 self.client.logout()
                 logger.info("Disconnected from IMAP server.")
+            except (imaplib.IMAP4.error, OSError) as e:  # the connection is already gone
+                logger.warning(f"Could not log out from IMAP server: {e}")
 
     @retry(exceptions=(ConnectionError, TimeoutError, IOError))
     def _connect_with_retry(self):
         """
         Establishes connection to the IMAP server with retry support.
         """
-        self.client = IMAPClient(self.config.host)
+        self.client = IMAPClient(self.config.host, timeout=60)
         self.client.login(self.config.user, self.config.password)
 
-    @retry(exceptions=(ConnectionError, TimeoutError, IOError))
     def _batch_fetch(
         self, uids: list[str | int], fetch_command: list[bytes], processor: Callable[[dict], dict]
     ) -> dict[Any, Any]:
         """
         Helper method to fetch UIDs in batches and process the results.
-        Uses retry decorator to handle transient failures.
 
         Args:
             uids: List of UIDs to fetch
@@ -164,11 +187,10 @@ class ImapService:
                 msg = email.message_from_bytes(data[header_key])
 
                 # Safely extract and parse headers
-                sender_header = self._parse_header_value(msg.get("From"))
                 subject_header = self._parse_header_value(msg.get("Subject"))
 
                 # Parse sender information
-                name, sender_address = self._parse_sender(sender_header)
+                name, sender_address = self._parse_sender(msg.get("From"))
 
                 message_id, has_unsubscribe, is_bulk = list_header_flags(msg)
                 headers[str(msg_id)] = {
@@ -178,6 +200,7 @@ class ImapService:
                     "message_id": message_id,
                     "has_unsubscribe": has_unsubscribe,
                     "is_bulk": is_bulk,
+                    "dmarc_pass": dmarc_pass(msg, self.config.auth_server),
                 }
 
             except (KeyError, ValueError, UnicodeDecodeError, AttributeError) as e:
@@ -212,10 +235,9 @@ class ImapService:
         for msg_id, data in response.items():
             try:
                 msg = email.message_from_bytes(data[b"BODY[]"])
-                sender_header = self._parse_header_value(msg["From"])
                 subject_header = self._parse_header_value(msg["Subject"])
 
-                sender_name, sender_address = self._parse_sender(sender_header or "")
+                sender_name, sender_address = self._parse_sender(msg["From"])
                 body = self._get_body_from_msg(msg)
                 message_id, has_unsubscribe, is_bulk = list_header_flags(msg)
 
@@ -258,51 +280,32 @@ class ImapService:
         # Return emails in the same order as requested UIDs
         return [results[uid] for uid in int_uids if uid in results]
 
-    @retry(exceptions=(ConnectionError, TimeoutError, IOError))
     def batch_move_emails(self, uids: list[str], destination: str):
-        """Moves a batch of emails to a new destination with retry support."""
+        """Moves a batch of emails to a new destination.
+
+        No retry: after a network error the connection is unusable, and the next run moves the mail.
+        """
         if not self.client:
             raise ConnectionError("Not connected to IMAP server.")
 
         if destination not in self._verified_folders:
             if not self.client.folder_exists(destination):
-                self._create_folder_with_retry(destination)
+                logger.info(f"Creating folder: {destination}")
+                self.client.create_folder(destination)
             self._verified_folders.add(destination)
 
-        self._move_emails_with_retry(uids, destination)
+        self.client.move(uids, destination)
         logger.info(f"Moved {len(uids)} emails to {destination}")
 
-    @retry(exceptions=(ConnectionError, TimeoutError, IOError))
     def select_folder(self, folder_name: str) -> None:
-        """Selects a folder with retry support."""
+        """Selects a folder."""
         self.client.select_folder(folder_name)
 
-    @retry(exceptions=(ConnectionError, TimeoutError, IOError))
-    def _create_folder_with_retry(self, folder: str) -> bool:
-        """Create an IMAP folder with retry logic.
-
-        Args:
-            folder: The folder path to create
-
-        Returns:
-            bool: True if successful, False otherwise
-        """
-        try:
-            logger.info(f"Creating folder: {folder}")
-            self.client.create_folder(folder)
-            return True
-        except (imaplib.IMAP4.error, OSError) as e:
-            logger.error(f"Failed to create folder {folder}: {e}")
-            raise
-
-    @retry(exceptions=(ConnectionError, TimeoutError, IOError))
-    def _move_emails_with_retry(self, uids: list[str], destination: str):
-        """Moves emails with retry support."""
-        self.client.move(uids, destination)
-
     def _parse_sender(self, raw_sender) -> tuple[str, str]:
-        """Parses a raw sender string like 'Sender Name <sender@example.com>'."""
-        return parse_sender(raw_sender)
+        """(name, address) of an undecoded From header. The address is read before the name is
+        decoded: an encoded name may contain another address."""
+        name, address = parse_sender(raw_sender)
+        return self._parse_header_value(name), address
 
     def _get_body_from_msg(self, msg) -> str:
         """

@@ -1,6 +1,8 @@
 """Tests for MLX provider module."""
 
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from pytest_mock import MockerFixture
@@ -168,3 +170,24 @@ class TestMLXLLMClassifyBatch:
     def test_empty_input(self, mocker):
         self._fake_mlx(mocker)
         assert self._llm(mocker).classify_batch("STATIC", []) == []
+
+
+def test_model_calls_never_overlap(mocker: MockerFixture):
+    """The webhook API calls the models from several threads."""
+    from mailtag.mlx_provider import MLXEmbedder
+
+    running, overlaps = [], []
+
+    def encode(texts, convert_to_numpy):
+        overlaps.append(len(running))
+        running.append(1)
+        time.sleep(0.02)
+        running.pop()
+        return np.zeros((len(texts), 2))
+
+    embedder = MLXEmbedder()
+    embedder._model = mocker.MagicMock(encode=encode)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(embedder.encode, ["a", "b", "c", "d"]))
+
+    assert overlaps == [0, 0, 0, 0]

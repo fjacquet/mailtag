@@ -1,13 +1,10 @@
 """Category of each email waiting in an action folder, keyed by Message-ID (spec sections 2, 5, 6)."""
 
 import fcntl
-import json
 import threading
 from pathlib import Path
 
-from loguru import logger
-
-from .taxonomy_store import write_json_atomic
+from .taxonomy_store import load_json_dict, write_json_atomic
 
 
 class PendingArchive:
@@ -23,16 +20,7 @@ class PendingArchive:
         self.path = Path(path)
         self._lock = threading.RLock()
         self._ops: list[tuple] = []
-        self._entries: dict[str, dict] = self._load()
-
-    def _load(self) -> dict[str, dict]:
-        if not self.path.exists() or self.path.stat().st_size == 0:
-            return {}
-        try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            logger.error(f"Could not parse {self.path}, starting with an empty pending archive")
-            return {}
+        self._entries: dict[str, dict] = load_json_dict(self.path)
 
     def _apply(self, op: tuple) -> None:
         if op[0] == "add":
@@ -68,7 +56,7 @@ class PendingArchive:
             with self.path.with_name(f"{self.path.name}.lock").open("a") as lock_file:
                 fcntl.flock(lock_file, fcntl.LOCK_EX)
                 try:
-                    self._entries = self._load()
+                    self._entries = load_json_dict(self.path)
                     for op in self._ops:
                         self._apply(op)
                     write_json_atomic(self.path, self._entries)

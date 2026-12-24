@@ -378,6 +378,15 @@ class TestClassifyAndMove:
         )
         assert response.status_code == 422
 
+    @pytest.mark.parametrize("msg_id", ["1:*", "*", "1,2", ""])
+    def test_classify_and_move_takes_one_mail_only(self, api_client, move_env, msg_id):
+        """`1:*` is an IMAP range: it would move the whole inbox."""
+        response = api_client.post(
+            "/api/v1/classify-and-move", json=_move_payload(msg_id=msg_id), headers=_auth_headers()
+        )
+        assert response.status_code == 422
+        move_env[0].batch_move_emails.assert_not_called()
+
     def test_classify_and_move_connection_error(self, api_client, mock_classifier):
         """Provider connection failure should return moved=False with error."""
         with patch("mailtag.api.routes.classify.ImapService") as mock_imap:

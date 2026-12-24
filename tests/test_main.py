@@ -8,6 +8,7 @@ from mailtag.config import (
     ImapConfig,
     LoggingConfig,
     MLXConfig,
+    WebhookConfig,
 )
 
 
@@ -58,7 +59,9 @@ class TestMain:
 
         result = runner.invoke(cli, ["run", "--provider", "gmail"])
         assert result.exit_code == 0, f"CLI failed with: {result.output}"
-        mock_gmail_service.assert_called_once_with(mock_app_config.gmail, mock_app_config.fast_parse)
+        mock_gmail_service.assert_called_once_with(
+            mock_app_config.gmail, mock_app_config.fast_parse, interactive=False
+        )
         mock_run.assert_called_once()
 
     def test_main_provider_all_without_gmail_runs_infomaniak_only(
@@ -159,3 +162,47 @@ def test_only_run_and_serve_remain():
     from main import cli
 
     assert sorted(cli.commands) == ["run", "serve"]
+
+
+def test_run_exits_1_when_an_account_fails_and_still_runs_the_others(mocker: MockerFixture, mock_app_config):
+    from main import cli
+
+    mocker.patch("main.ImapService")
+    mocker.patch("main.GmailApiService")
+    run = mocker.patch("main.run_classification", side_effect=[False, True])
+
+    result = CliRunner().invoke(cli, ["run", "--validate"])
+
+    assert result.exit_code == 1
+    assert run.call_count == 2
+
+
+def test_a_damaged_file_never_rotates_the_backups(mocker: MockerFixture, mock_app_config):
+    """Old backups may be the only good copy left when loading the rules fails."""
+    from main import start_classification_run
+
+    mocker.patch("mailtag.utils.db_backup.backup_all_databases")
+    cleanup = mocker.patch("mailtag.utils.db_backup.cleanup_old_backups")
+    mocker.patch("main.ImapService")
+    mocker.patch("main.Classifier", side_effect=ValueError("Cannot read validated.json"))
+
+    with pytest.raises(ValueError):
+        start_classification_run("imap", False)
+
+    cleanup.assert_not_called()
+
+
+@pytest.mark.parametrize("host, starts", [("0.0.0.0", False), ("127.0.0.1", True), ("localhost", True)])
+def test_serve_without_a_key_only_listens_on_this_machine(
+    mocker: MockerFixture, mock_app_config, host, starts
+):
+    from main import cli
+
+    mock_app_config.webhook = WebhookConfig(api_key="")
+    mocker.patch("mailtag.api.create_app")
+    uvicorn_run = mocker.patch("uvicorn.run")
+
+    result = CliRunner().invoke(cli, ["serve", "--host", host])
+
+    assert (result.exit_code == 0) is starts
+    assert uvicorn_run.called is starts

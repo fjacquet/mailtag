@@ -15,10 +15,11 @@ _READING_CATEGORIES = {"Veille & Newsletters pro", "Médias & Divertissement"}
 
 # Matched on accent-stripped, lower-cased subjects
 _BILL_RE = re.compile(
-    r"\b(facture|echeance|rappel|paiement|montant du|invoice|rechnung|mahnung|bill|payment due)\b"
+    r"\b(factures?|echeances?|rappels?|paiements?|montant du|invoices?|rechnung(en)?|mahnung(en)?"
+    r"|e?bills?|payments? due)\b"
 )
 _PROMO_RE = re.compile(r"%|\b(offre|promo|rabais|soldes|reduction|sale|rabatt|angebot)\b")
-_AUTOMATED_LOCAL_PART_RE = re.compile(r"no-?reply|notification|newsletter")
+_AUTOMATED_LOCAL_PART_RE = re.compile(r"not?[-_.]?reply|ne[-_.]?pas[-_.]?repondre|notification|newsletter")
 _AUTOMATED_LOCAL_PARTS = {"info", "news"}
 
 

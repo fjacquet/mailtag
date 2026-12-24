@@ -14,7 +14,9 @@ def test_review_category_goes_to_review():
 @pytest.mark.parametrize(
     "subject",
     ["Votre facture de mars", "FACTURE disponible", "Échéance proche", "Rappel de paiement", "Invoice 42",
-     "Ihre Rechnung", "Montant dû", "Your bill is ready", "Payment due soon"],
+     "Ihre Rechnung", "Montant dû", "Your bill is ready", "Payment due soon",
+     "Vos factures de décembre", "Nouvelle eBill", "Votre e-bill", "Invoices for May", "Rappels en attente",
+     "Ihre Rechnungen"],
 )  # fmt: skip
 def test_bill_in_money_category_is_to_pay(subject):
     assert act("Banque & Placements", "noreply@bcv.ch", subject, unsub=True, bulk=True) == "2-A payer"
@@ -45,7 +47,20 @@ def test_person_is_to_do():
 
 @pytest.mark.parametrize(
     "sender",
-    ["noreply@x.ch", "no-reply@x.ch", "notifications@x.ch", "newsletter@x.ch", "info@x.ch", "news@x.ch"],
+    [
+        "noreply@x.ch",
+        "no-reply@x.ch",
+        "notifications@x.ch",
+        "newsletter@x.ch",
+        "info@x.ch",
+        "news@x.ch",
+        "no_reply@x.ch",
+        "no.reply@x.ch",
+        "donotreply@x.ch",
+        "do-not-reply@x.ch",
+        "ne-pas-repondre@x.ch",
+        "nepasrepondre@x.ch",
+    ],
 )
 def test_automated_sender_is_not_to_do(sender):
     assert act("Outils & Services en ligne", sender, "Hello") == "4-Pour info"

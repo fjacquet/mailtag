@@ -25,15 +25,7 @@ dependencies = [
     "click>=8.2.1",
     "fastapi>=0.115.14",
     "PyYAML==6.0.2",
-    # MLX dependencies (Apple Silicon optimized)
-    "mlx>=0.18.0",
-    "mlx-lm>=0.31.0",
-    "sentence-transformers>=2.2.0",
-    "scikit-learn>=1.5",
-    # 5.17 removed get_extended_attention_mask, used by nomic-embed's remote code
-    "transformers>=5.16.1,<5.17",
     "numpy>=1.24.0",
-    "einops>=0.8.1",
     # Webhook API server
     "uvicorn[standard]>=0.34.0",
 ]
@@ -57,9 +49,15 @@ gmail = [
     "google-auth-oauthlib",
 ]
 
-# Laya classifier, `[classifier] mode = "laya"` (docs/superpowers/specs/2026-10-01-laya-faisabilite-design.md)
-laya = [
-    "laya>=0.3.22",
+# Local models, Apple Silicon only
+mlx = [
+    "mlx>=0.18.0",
+    "mlx-lm>=0.31.0",
+    "sentence-transformers>=2.2.0",
+    "scikit-learn>=1.5",
+    # 5.17 removed get_extended_attention_mask, used by nomic-embed's remote code
+    "transformers>=5.16.1,<5.17",
+    "einops>=0.8.1",
 ]
 
 docs = [

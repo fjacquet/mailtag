@@ -279,13 +279,16 @@ class GmailApiService(ImapService):
     (`get_email_headers`, `get_full_emails`, `batch_move_emails` are inherited
     unchanged; only `connect()` is replaced)."""
 
-    def __init__(self, config: GmailConfig, fast_parse_config: FastParseConfig):
+    def __init__(self, config: GmailConfig, fast_parse_config: FastParseConfig, interactive: bool = False):
         super().__init__(config, fast_parse_config)
+        self.interactive = interactive  # may open the browser to log in
 
     @contextmanager
     def connect(self):
         try:
-            service = get_gmail_service(self.config.credentials_file, self.config.token_file)
+            service = get_gmail_service(
+                self.config.credentials_file, self.config.token_file, self.interactive
+            )
         except RefreshError as e:
             raise ConnectionError(
                 "Gmail credentials could not be refreshed; delete token.json and re-authorize."
