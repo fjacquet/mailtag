@@ -16,15 +16,15 @@ dependencies = [
     "beautifulsoup4>=4.13.4",
     "streamlit>=1.46.1",
     "loguru>=0.7.2",
-    "pydantic==2.11.7",
-    "google-api-python-client==2.179.0",
-    "google-auth-httplib2==0.2.0",
-    "google-auth-oauthlib==1.2.2",
-    "python-dotenv==1.2.2",
+    "pydantic>=2.11.7",
+    "google-api-python-client>=2.179.0",
+    "google-auth-httplib2>=0.2.0",
+    "google-auth-oauthlib>=1.2.2",
+    "python-dotenv>=1.2.2",
     "imapclient>=3.0.1",
     "click>=8.2.1",
     "fastapi>=0.115.14",
-    "PyYAML==6.0.2",
+    "PyYAML>=6.0.2",
     "numpy>=1.24.0",
     # Webhook API server
     "uvicorn[standard]>=0.34.0",
@@ -37,16 +37,8 @@ dev = [
     "yamllint",
     "pytest-cov",
     "pytest-mock>=3.14.1",
-    "faker",
-    "pendulum",
     "yamlfix",
     "cyclonedx-bom",
-]
-
-gmail = [
-    "google-api-python-client",
-    "google-auth-httplib2",
-    "google-auth-oauthlib",
 ]
 
 # Local models, Apple Silicon only

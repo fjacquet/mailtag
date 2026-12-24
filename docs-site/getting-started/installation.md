@@ -13,14 +13,8 @@ cd mailtag
 uv sync -U --all-extras
 ```
 
-### Optional: Gmail support
-
-Gmail runs through the **Gmail API** (OAuth, see [Configuration](configuration.md#gmail-api-setup)). The
-`gmail` extra installs the Gmail API/OAuth client libraries `GmailApiService` needs:
-
-```bash
-uv sync -U --extra mlx --extra gmail
-```
+Gmail needs no extra package, only the OAuth setup described in
+[Configuration](configuration.md#gmail-api-setup).
 
 ### Optional: Documentation tools
 

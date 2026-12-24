@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Dependencies refreshed. `transformers` 5.25 or later (GHSA-p9cj-vqc4-6qf6): nomic runs on its built-in
   support, so no code from the model repository is run any more and `einops` is gone. Same embeddings.
+- Six packages (Pydantic, PyYAML, python-dotenv and the Google clients) are no longer held at old versions;
+  `uv.lock` still fixes what is installed.
 - `run` exits with code 1 when an account failed, also when only a move or a folder failed.
 - A damaged rule or pending-archive file stops the run instead of being read as empty and overwritten.
 - With `[mlx] enabled = false`, mail no rule covers goes to `5-A revoir` without downloading its body.
@@ -41,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - The rejected Laya classifier, `config.docker.toml` and the unused Swagger key scheme.
+- The `gmail` extra (its packages are always installed) and the unused `faker` and `pendulum`.
 
 ## [2.3.0] - 2026-11-01
 
