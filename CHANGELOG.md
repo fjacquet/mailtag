@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The rejected Laya classifier, `config.docker.toml` and the unused Swagger key scheme.
 - The `gmail` extra (its packages are always installed) and the unused `faker` and `pendulum`.
+- 22 documents about earlier designs, and the labeler and greetings workflows.
 
 ## [2.3.0] - 2026-11-01
 

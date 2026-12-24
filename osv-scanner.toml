@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-03-24
+reason = "pillow: no fixed version exists. The flaw is in ImageMath; pillow is only installed by streamlit and MailTag never uses ImageMath."
