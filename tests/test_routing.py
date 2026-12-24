@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import date
 
 import pytest
@@ -128,7 +129,7 @@ def test_pass1_routes_known_sender_in_taxonomy_mode(mocker, pending):
     rules = mocker.MagicMock()
     rules.category_for.side_effect = lambda s: "Voyages & Loisirs" if s == "a@sixt.ch" else None
 
-    uids, ok = tasks._run_fast_parse_on_folder(provider, "INBOX", False, pending, rules)
+    uids, ok = tasks._run_fast_parse_on_folder(provider, "INBOX", False, pending, rules, Counter())
 
     assert list(uids) == ["2"]
     assert ok

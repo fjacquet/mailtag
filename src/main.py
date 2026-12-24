@@ -27,10 +27,11 @@ from mailtag.logging_config import setup_logging
 from mailtag.utils.tasks import run_classification
 
 
-def start_classification_run(provider, validate, interactive=False) -> bool:
+def start_classification_run(provider, validate, interactive=False, counts=None) -> bool:
     """Sets up and starts the classification run; False if an account failed.
 
     `interactive`: a person is there to log in to Gmail in the browser if needed.
+    `counts`: a Counter that receives the mails moved (sorted, review, archived).
     """
     from mailtag.utils.db_backup import backup_all_databases, cleanup_old_backups
 
@@ -53,7 +54,7 @@ def start_classification_run(provider, validate, interactive=False) -> bool:
     ok = True
     for p in providers_to_run:
         logger.info(f"Running classification for provider: {type(p).__name__}")
-        ok = run_classification(p, validate, classifier) and ok
+        ok = run_classification(p, validate, classifier, counts) and ok
     if not validate:  # last: if a damaged file stopped the run, the old backups are still needed
         cleanup_old_backups(db_dir / "backups", keep_count=10)
     return ok

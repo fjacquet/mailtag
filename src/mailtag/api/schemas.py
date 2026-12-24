@@ -167,3 +167,6 @@ class RunStatus(BaseModel):
     started_at: str | None = Field(default=None, description="UTC start time (ISO 8601)")
     finished_at: str | None = Field(default=None, description="UTC end time (ISO 8601)")
     error: str | None = Field(default=None, description="Errors logged or raised during the run")
+    sorted: int = Field(default=0, description="Mails moved to an action folder with a category")
+    review: int = Field(default=0, description="Mails moved to `5-A revoir`")
+    archived: int = Field(default=0, description="Read mails archived into their category folder")

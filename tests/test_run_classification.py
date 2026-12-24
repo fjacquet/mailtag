@@ -2,6 +2,7 @@
 
 import imaplib
 import json
+from collections import Counter
 
 import pytest
 
@@ -86,7 +87,7 @@ def env(mocker, tmp_path, monkeypatch):
         ],
     )
     mocker.patch.object(Classifier, "_llm_categories", side_effect=lambda emails: ["Santé"] * len(emails))
-    archive = mocker.patch.object(tasks, "run_archive", return_value={"failed": False})
+    archive = mocker.patch.object(tasks, "run_archive", return_value={"archived": 4, "failed": False})
     return _provider(mocker), archive
 
 
@@ -277,7 +278,7 @@ def test_a_failed_move_is_a_failure(env, mlx, lost):
 
 def test_a_failed_archive_sweep_is_a_failure(env):
     provider, archive = env
-    archive.return_value = {"failed": True}
+    archive.return_value = {"archived": 0, "failed": True}
     assert tasks.run_classification(provider, False, Classifier(tasks.CONFIG)) is False
 
 
@@ -290,3 +291,18 @@ def test_mail_gone_before_its_body_is_read_is_no_failure(env):
     provider, _ = env
     provider.get_full_emails.return_value = FULL[:1]  # the owner deleted mail 3 meanwhile
     assert tasks.run_classification(provider, False, Classifier(tasks.CONFIG)) is True
+
+
+def test_run_counts_the_mail_it_moved(env):
+    provider, _ = env
+    counts = Counter()
+    tasks.run_classification(provider, False, Classifier(tasks.CONFIG), counts)
+    assert counts == {"sorted": 2, "review": 1, "archived": 4}
+
+
+def test_failed_moves_are_not_counted(env):
+    provider, _ = env
+    provider.batch_move_emails.side_effect = imaplib.IMAP4.error("no")
+    counts = Counter()
+    tasks.run_classification(provider, False, Classifier(tasks.CONFIG), counts)
+    assert (counts["sorted"], counts["review"]) == (0, 0)
