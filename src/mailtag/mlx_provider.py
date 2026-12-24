@@ -54,7 +54,7 @@ class MLXEmbedder:
             logger.info(f"Loading embedding model: {self.model_name}")
             from sentence_transformers import SentenceTransformer
 
-            self._model = SentenceTransformer(self.model_name, trust_remote_code=True)
+            self._model = SentenceTransformer(self.model_name)
             logger.info("Embedding model loaded successfully")
         return self._model
 

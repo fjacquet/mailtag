@@ -42,6 +42,17 @@ class TestMLXEmbedder:
         # Model not loaded yet - _model is None
         assert embedder._model is None
 
+    def test_no_code_from_the_model_repository_is_run(self, mocker: MockerFixture):
+        """transformers has nomic built in; the repository's own code breaks on transformers >= 5.17."""
+        from mailtag.mlx_provider import MLXEmbedder
+
+        st = mocker.MagicMock()
+        mocker.patch.dict(sys.modules, {"sentence_transformers": st})
+
+        _ = MLXEmbedder().model
+
+        assert not st.SentenceTransformer.call_args.kwargs.get("trust_remote_code")
+
     def test_encode_single_text(self, mocker: MockerFixture):
         """Test encoding a single text."""
         from mailtag.mlx_provider import MLXEmbedder

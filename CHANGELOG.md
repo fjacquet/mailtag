@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dependencies refreshed. `transformers` 5.25 or later (GHSA-p9cj-vqc4-6qf6): nomic runs on its built-in
+  support, so no code from the model repository is run any more and `einops` is gone. Same embeddings.
 - `run` exits with code 1 when an account failed, also when only a move or a folder failed.
 - A damaged rule or pending-archive file stops the run instead of being read as empty and overwritten.
 - With `[mlx] enabled = false`, mail no rule covers goes to `5-A revoir` without downloading its body.
