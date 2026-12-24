@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-24
+
+Before you upgrade:
+
+- `serve` on any address other than this machine, and `docker compose`, need `WEBHOOK_API_KEY`.
+- `[classifier] mode = "laya"` is refused: use `mlx` or `logreg`.
+- Without `[imap] auth_server`, mail is no longer taken out of the IMAP junk folder.
+- Install local models with `uv sync --extra mlx` or `--all-extras`; the `gmail` extra is gone.
+- A scheduler that calls `run` now gets exit code 1 when an account failed.
+
 ### Security
 
 - A sender name can no longer fake an address: the address is read before the name is decoded.
@@ -45,6 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The rejected Laya classifier, `config.docker.toml` and the unused Swagger key scheme.
 - The `gmail` extra (its packages are always installed) and the unused `faker` and `pendulum`.
 - 22 documents about earlier designs, and the labeler and greetings workflows.
+
+## [2.3.1] - 2026-12-07
+
+### Security
+
+- Dependency refresh for the `filelock` and `chromadb` advisories.
 
 ## [2.3.0] - 2026-11-01
 

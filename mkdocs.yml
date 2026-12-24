@@ -77,4 +77,4 @@ markdown_extensions:
       permalink: true
 
 extra:
-  version: v2.2.2
+  version: v3.0.0
