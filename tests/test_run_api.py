@@ -2,7 +2,7 @@
 
 import threading
 import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -59,7 +59,7 @@ def test_run_success(client):
         r = c.post("/api/v1/run?provider=imap&validate=true", headers=HEADERS)
         assert r.status_code == 202
         body = _wait_done(c)
-    start.assert_called_once_with("imap", True)
+    start.assert_called_once_with("imap", True, counts=ANY)
     assert body["state"] == "ok"
     assert body["provider"] == "imap"
     assert body["validate"] is True
@@ -79,7 +79,7 @@ def test_swallowed_error_log_is_error(client):
     """run_classification logs CRITICAL on a connection failure instead of raising."""
     c, _ = client
 
-    def fake(provider, validate):
+    def fake(provider, validate, counts):
         logger.critical("IMAP login failed")
 
     with patch("main.start_classification_run", side_effect=fake):
@@ -92,7 +92,7 @@ def test_swallowed_error_log_is_error(client):
 def test_second_run_while_running_is_409(client):
     c, _ = client
     release = threading.Event()
-    with patch("main.start_classification_run", side_effect=lambda p, v: release.wait(5)):
+    with patch("main.start_classification_run", side_effect=lambda p, v, counts: release.wait(5)):
         assert c.post("/api/v1/run", headers=HEADERS).status_code == 202
         assert c.post("/api/v1/run", headers=HEADERS).status_code == 409
         assert c.get("/api/v1/run/status", headers=HEADERS).json()["state"] == "running"
@@ -114,3 +114,50 @@ def test_real_run_forbidden_when_moves_disabled(client):
 def test_invalid_provider_is_422(client):
     c, _ = client
     assert c.post("/api/v1/run?provider=nope", headers=HEADERS).status_code == 422
+
+
+def test_failed_run_without_an_error_log_is_error(client):
+    """The archive sweep only logs a warning for an unreadable folder; the run still returns False."""
+    c, _ = client
+    with patch("main.start_classification_run", return_value=False):
+        c.post("/api/v1/run", headers=HEADERS)
+        body = _wait_done(c)
+    assert body["state"] == "error"
+    assert body["error"]
+
+
+def test_status_reports_the_counts(client):
+    c, _ = client
+
+    def fake(provider, validate, counts):
+        counts.update(sorted=3, review=2, archived=1)
+        return True
+
+    with patch("main.start_classification_run", side_effect=fake):
+        c.post("/api/v1/run", headers=HEADERS)
+        body = _wait_done(c)
+    assert (body["sorted"], body["review"], body["archived"]) == (3, 2, 1)
+
+
+def test_wait_answers_with_the_outcome(client):
+    c, _ = client
+
+    def fake(provider, validate, counts):
+        time.sleep(0.2)
+        counts.update(sorted=3)
+        return True
+
+    with patch("main.start_classification_run", side_effect=fake):
+        r = c.post("/api/v1/run?wait=true", headers=HEADERS)
+    assert r.status_code == 200
+    assert (r.json()["state"], r.json()["sorted"]) == ("ok", 3)
+    assert r.json()["finished_at"]
+
+
+def test_wait_answers_with_the_error(client):
+    c, _ = client
+    with patch("main.start_classification_run", side_effect=RuntimeError("boom")):
+        r = c.post("/api/v1/run?wait=true", headers=HEADERS)
+    assert r.status_code == 200
+    assert r.json()["state"] == "error"
+    assert "boom" in r.json()["error"]

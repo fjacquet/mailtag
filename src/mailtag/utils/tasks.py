@@ -1,4 +1,5 @@
 import imaplib
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -20,6 +21,7 @@ def _run_fast_parse_on_folder(
     validate: bool,
     pending: PendingArchive,
     rules: TaxonomyStore,
+    counts: Counter[str],
     need_dmarc: bool = False,
 ) -> tuple[dict[str, dict], bool]:
     """Pass 1: route each email a taxonomy rule covers; return the headers left for Pass 3, by UID,
@@ -58,6 +60,7 @@ def _run_fast_parse_on_folder(
                 remaining[uid] = header_data
         if routed:
             moved = route_to_action_folders(provider, pending, routed, validate, date.today())
+            _count_moved(counts, moved)
             ok = ok and (validate or len(moved) == len(routed))
 
     logger.info(f"Pass 1 on {folder_name} complete. {len(all_uids) - len(remaining)} emails routed.")
@@ -74,13 +77,24 @@ def junk_folder(provider: ImapService) -> str | None:
     return provider.config.junk_folder_name or provider.fast_parse_config.junk_folder_name
 
 
-def run_classification(provider_instance: ImapService, validate: bool, classifier: Classifier) -> bool:
+def _count_moved(counts: Counter[str], moved: list[RoutedMail]) -> None:
+    counts.update("review" if m.category == REVIEW else "sorted" for m in moved)
+
+
+def run_classification(
+    provider_instance: ImapService,
+    validate: bool,
+    classifier: Classifier,
+    counts: Counter[str] | None = None,
+) -> bool:
     """Pass 1 (rules) on junk and INBOX, Pass 3 (nomic/Gemma) on the rest, then the archive sweep.
 
     The classifier is built once per run and shared by the providers, so the models load once.
     Without models ([mlx] enabled = false) the rest goes to review from its headers alone.
     Returns False if the account failed, even in part (a move, or a folder the sweep could not read).
+    Adds the mails moved to `counts`: sorted, review, archived.
     """
+    counts = Counter() if counts is None else counts
     try:
         rules = classifier.taxonomy_store
         pending = PendingArchive(
@@ -92,9 +106,11 @@ def run_classification(provider_instance: ImapService, validate: bool, classifie
             junk_ok = True
             if junk:
                 _, junk_ok = _run_fast_parse_on_folder(
-                    provider, junk, validate, pending, rules, need_dmarc=True
+                    provider, junk, validate, pending, rules, counts, need_dmarc=True
                 )
-            remaining, inbox_ok = _run_fast_parse_on_folder(provider, "INBOX", validate, pending, rules)
+            remaining, inbox_ok = _run_fast_parse_on_folder(
+                provider, "INBOX", validate, pending, rules, counts
+            )
 
             logger.info(f"Starting Pass 3: AI classification for {len(remaining)} remaining emails...")
             to_route: list[RoutedMail] = []
@@ -112,11 +128,13 @@ def run_classification(provider_instance: ImapService, validate: bool, classifie
                 kept = [(e, r) for e, r in zip(emails, results, strict=True) if e.msg_id in moved_uids]
                 if kept:
                     classifier.learn([e for e, _ in kept], [r for _, r in kept])
+            _count_moved(counts, moved)
             logger.info("Pass 3 complete.")
 
             sweep = run_archive(
                 provider, pending, rules, CONFIG.taxonomy.archive_after_days, date.today(), validate
             )
+            counts["archived"] += sweep["archived"]
             logger.info("Analysis complete.")
         rest_ok = validate or len(moved) == len(to_route)
         return junk_ok and inbox_ok and rest_ok and not sweep["failed"]

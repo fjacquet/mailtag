@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `POST /api/v1/run?wait=true` answers when the run is over, with its outcome: n8n needs no fixed delay.
+- `/run` and `/run/status` report how many mails were sorted, sent to `5-A revoir` and archived.
+
+### Fixed
+
+- `/run/status` no longer says `ok` when a run failed without an error in the log, such as an unreadable
+  folder.
+
 ## [3.0.0] - 2026-12-24
 
 Before you upgrade:
